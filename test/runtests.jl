@@ -25,6 +25,7 @@ include("optical_gain_update.jl")
 include("shack_hartmann.jl")
 include("atmospheric_parameters.jl")
 include("modal_gain_optimization.jl")
+include("modal_vibration.jl")
 include("reference_frames.jl")
 include("reference_frame_state.jl")
 include("pyramid_reference.jl")
@@ -140,6 +141,7 @@ end
         AdaptiveOpticsCalibration.DOCRIME,
         AdaptiveOpticsCalibration.OpticalGains,
         AdaptiveOpticsCalibration.ModalGainOptimization,
+        AdaptiveOpticsCalibration.ModalVibration,
         AdaptiveOpticsCalibration.ReferenceFrames,
         AdaptiveOpticsCalibration.ShackHartmann,
         AdaptiveOpticsCalibration.AtmosphericParameters,

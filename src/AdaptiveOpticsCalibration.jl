@@ -23,6 +23,7 @@ include("phase_retrieval/phase_retrieval.jl")
 include("docrime/docrime.jl")
 include("optical_gains/optical_gains.jl")
 include("modal_gain_optimization/modal_gain_optimization.jl")
+include("modal_vibration/modal_vibration.jl")
 include("reference_frames/reference_frames.jl")
 include("shack_hartmann/shack_hartmann.jl")
 include("atmospheric_parameters/atmospheric_parameters.jl")
@@ -37,6 +38,7 @@ export Tomography
 export DOCRIME
 export OpticalGains
 export ModalGainOptimization
+export ModalVibration
 export ReferenceFrames
 export ShackHartmann
 export AtmosphericParameters

@@ -113,6 +113,7 @@ Scientific types belong in domain modules. The initial expected modules are:
 - `Tomography` (bounded numerical preparation only)
 - `OpticalGains` (complete-image modal sensitivity and temporal dither response)
 - `ModalGainOptimization` (modal power spectra and delay-aware integrator gain selection)
+- `ModalVibration` (sampled vibration identification and steady-state LQG synthesis)
 - `ReferenceFrames` (dark moments, lamp centroids, and pyramid references)
 - `ShackHartmann` (absolute pixel thresholds and weighted-centroid maps)
 - `AtmosphericParameters` (Fried parameter and outer scale from calibrated modal variances)
@@ -183,6 +184,15 @@ a separately calibrated reference for the same probe path, and the previous
 correction multiplier. The output is a candidate multiplier. A rejected
 response holds the supplied correction. The worker owns the history between
 windows and decides whether to publish a candidate.
+
+`ModalVibration` fits a centered AR(2) oscillator per mode from complete
+exposure-associated residual and applied command records with known
+measurement noise variance. It uses a signed static corrector response to
+recover pseudo-open-loop telemetry, checks held-out prediction, and
+synthesizes steady-state estimator and command coefficients for an integer
+horizon. Mode order, centering, exposure association and coefficient
+activation remain with the caller. The [modal vibration model](docs/MODAL_VIBRATION.md)
+defines the equations, diagnostics and runtime recurrence.
 
 `ShackHartmann` computes a threshold from the median peak intensity across
 active subapertures on one exposure. It derives a weight map for each active

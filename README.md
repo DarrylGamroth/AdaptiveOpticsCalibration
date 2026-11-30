@@ -297,6 +297,7 @@ following families, with additional accelerator targets noted below:
 - one-sided modal power spectra and delay-aware integrator gains with predicted
   residual variance and gain margin
   ([held-out replay](docs/SOFT_REALTIME_CALIBRATION.md#temporal-gain-selection-on-held-out-modal-opd))
+- [sampled modal vibration identification and LQG synthesis](docs/MODAL_VIBRATION.md);
 - complete-image gain sensing with a CPU reference and CUDA/AMDGPU execution
   against frozen AOS parity; and
 - CPU meta-sensitivity misregistration estimation, explicit-coordinate
