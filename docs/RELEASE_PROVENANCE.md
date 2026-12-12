@@ -6,6 +6,18 @@ package under the [MIT license](../LICENSE) and is the source for the active
 Julia registry entries. The separate private development repository retains
 the earlier integration history and historical release trees.
 
+## v0.17.8
+
+This release packages the source and tests from
+[the merged API changes](https://github.com/DarrylGamroth/AdaptiveOpticsCalibration/pull/1)
+at `22c2536`. It adds [modal vibration identification and LQG synthesis](MODAL_VIBRATION.md)
+and lets callers name the full-poke and half-poke matrices. The original
+tuple input remains supported. Callers can check in-place support, use the
+same matrix and diagnostic accessors across domains, and extract completed
+reference measurements into existing result storage.
+
+The package UUID, dependencies, compatibility bounds and MIT license are unchanged.
+
 ## v0.17.7
 
 This release uses the implementation, accelerator extensions, and test fixtures
