@@ -16,6 +16,9 @@ import ..AdaptiveOpticsCalibration:
     _checked_extent,
     allocate_result,
     allocate_workspace,
+    reconstructor,
+    condition_number,
+    effective_rank,
     prepare,
     process,
     process!
@@ -24,7 +27,7 @@ include("weighted.jl")
 include("svd_inverse.jl")
 include("modal.jl")
 
-export ModalReconstructor, MeasurementNulling
+export ModalReconstructor, ModalReconstructorInputs, MeasurementNulling
 
 export ReconstructorSpecification
 export MAPReconstructor, MAPReconstructorInputs

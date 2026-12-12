@@ -7,6 +7,8 @@ Prepare with the number of modes and process a tuple of branch reconstructor
 matrices, corresponding measurement residuals, and the commanded coefficients.
 The estimate accumulates the branch corrections in their supplied order in the
 reconstructor element type. The error is relative to the commanded norm.
+Use `process(plan, (reconstructors, residuals, command))` to obtain a new
+product. This calculation has no in-place form.
 """
 struct HeldOutReconstruction <: AbstractCalibrationMethod end
 
@@ -46,7 +48,8 @@ end
 Measure the corrected-to-uncorrected piston-removed RMS ratio over the same
 pupil support. Prepare with the number of supported pixels and process
 `(before, after)` vectors of OPD relative to the same flat reference.
-The before norm is floored at `eps(Float64)`, preserving the ratio convention of the original optical calibration.
+The before norm is floored at `eps(Float64)`. This scalar calculation
+supports only `process(plan, (before, after))`.
 """
 struct PupilResidualRatio <: AbstractCalibrationMethod end
 

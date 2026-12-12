@@ -39,6 +39,10 @@ end
 @doc "A numerical failure, nonpositive pyramid mean or ADC rail violation invalidated the product." Invalid
 @doc "A finite lamp batch below the ADC rail has no eligible ROI." NoEligible
 
+# Extraction reads completed state. If the caller supplies batch scratch,
+# it still participates in the shape and alias checks.
+_scratch_arrays(::Nothing) = ()
+
 include("dark_frame_moments.jl")
 include("lamp_reference.jl")
 include("pyramid_reference.jl")

@@ -155,12 +155,13 @@ function _validate_pyramid_input(plan, input)
 end
 
 function _validate_pyramid_storage(result, workspace, plan, inputs)
+    scratch = _scratch_arrays(workspace)
     size(result.reference_pixels) == (4, plan.selected_pixel_count) &&
-        size(workspace.reference_pixels) == (4, plan.selected_pixel_count) &&
+        all(array -> size(array) == (4, plan.selected_pixel_count), scratch) &&
         length(result.modal_reference) == size(plan.reconstructor, 1) || throw(
         DimensionMismatch("pyramid product and scratch dimensions must match the plan"),
     )
-    outputs = (result.reference_pixels, result.modal_reference, workspace.reference_pixels)
+    outputs = (result.reference_pixels, result.modal_reference, scratch...)
     _any_cross_alias(outputs, (plan.reconstructor, inputs...)) && throw(ArgumentError(
         "pyramid product and scratch must not alias inputs or prepared reconstructor",
     ))
@@ -317,16 +318,31 @@ function process!(state::PyramidReferenceState, plan::PyramidReferencePlan,
     return state
 end
 
+_scratch_arrays(workspace::PyramidReferenceWorkspace) =
+    (workspace.reference_pixels,)
+
 """
-    process!(result, workspace, plan::PyramidReferencePlan, state::PyramidReferenceState)
+    process!(result, [workspace,] plan::PyramidReferencePlan, state::PyramidReferenceState)
 
 Extract a complete explicit-state product without advancing history. The exact
 bound plan and declared count are required. Output and workspace must be
 independent of state and coefficients. Whole-product failure, sign, order and
 diagnostics match complete-batch processing; workspace carries no history.
 """
-function process!(result::PyramidReferenceProduct, workspace::PyramidReferenceWorkspace,
-                  plan::PyramidReferencePlan, state::PyramidReferenceState)
+function process!(
+    result::PyramidReferenceProduct,
+    plan::PyramidReferencePlan,
+    state::PyramidReferenceState,
+)
+    return process!(result, nothing, plan, state)
+end
+
+function process!(
+    result::PyramidReferenceProduct,
+    workspace::Union{Nothing,PyramidReferenceWorkspace},
+    plan::PyramidReferencePlan,
+    state::PyramidReferenceState,
+)
     _validate_pyramid_state(state, plan)
     state.count == plan.exposure_count || throw(ArgumentError(
         "pyramid state must contain the complete declared exposure count",

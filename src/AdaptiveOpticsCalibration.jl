@@ -31,7 +31,8 @@ include("focal_plane_sharpening/focal_plane_sharpening.jl")
 
 export AbstractCalibrationMethod, AbstractCalibrationPlan, KernelExecution
 export prepare, process, process!
-public allocate_result, allocate_workspace
+public allocate_result, allocate_workspace, supports_inplace
+public interaction_matrix, reconstructor, condition_number, effective_rank
 export InteractionMatrices, ProbeBases, ModalBases, Diagnostics
 export Reconstructors, Misregistration, PhaseRetrieval
 export Tomography

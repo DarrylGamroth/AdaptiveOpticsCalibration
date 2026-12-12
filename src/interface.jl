@@ -109,17 +109,27 @@ four-argument [`process!`](@ref) form.
 function allocate_workspace end
 
 """
+    supports_inplace(plan::AbstractCalibrationPlan) -> Bool
+
+Return whether the plan supports caller-owned results through `process!`.
+Plans advertise this capability by providing both storage constructors,
+including `allocate_workspace(plan) = nothing` when no scratch is needed.
+Allocating-only plans implement `process` directly. This trait does not
+guarantee allocation-free processing or validate a particular input.
+"""
+supports_inplace(plan::AbstractCalibrationPlan) =
+    applicable(allocate_result, plan) && applicable(allocate_workspace, plan)
+
+"""
     process(plan::AbstractCalibrationPlan, inputs) -> result
 
-Allocate compatible result and workspace storage, then process one complete
-calibration operation. This allocating convenience composes
-[`allocate_result`](@ref), [`allocate_workspace`](@ref), and the explicit
-workspace [`process!`](@ref) form.
+Return a new product for one complete calibration operation. The default
+allocates a result and calls [`process!`](@ref). Plans that only return
+fresh products specialize this method. Use [`supports_inplace`](@ref) to
+check for caller-owned results.
 """
 function process(plan::AbstractCalibrationPlan, inputs)
-    result = allocate_result(plan)
-    workspace = allocate_workspace(plan)
-    return process!(result, workspace, plan, inputs)
+    return process!(allocate_result(plan), plan, inputs)
 end
 
 """
@@ -127,10 +137,11 @@ end
 
 Process one complete calibration operation into caller-owned `result`.
 
-This mutating convenience allocates workspace and then composes the explicit
-workspace [`process!`](@ref) form. It may therefore allocate scratch. Callers
-that need repeatable scratch, allocation control, or KernelAbstractions
-execution should use `process!(result, workspace, plan, inputs)`.
+Check [`supports_inplace`](@ref) when working with an unfamiliar plan.
+The default method allocates scratch and calls the four-argument form.
+Extracting a completed reference state reads its statistics directly.
+Use `process!(result, workspace, plan, inputs)` to reuse scratch or
+control storage for KernelAbstractions execution.
 """
 function process!(result, plan::AbstractCalibrationPlan, inputs)
     workspace = allocate_workspace(plan)
@@ -156,3 +167,15 @@ or graph-capture contracts. It also does not imply artifact activation. A
 concrete method may document and test stricter resource guarantees.
 """
 function process! end
+
+"""Return the stored measurement-by-command response matrix of a calibration product."""
+function interaction_matrix end
+
+"""Return the stored linear map from measurements to reconstructed coordinates."""
+function reconstructor end
+
+"""Return the condition number reported by the product's inverse calculation."""
+function condition_number end
+
+"""Return the number of singular directions retained by the product's inverse."""
+function effective_rank end

@@ -56,6 +56,11 @@ snapshot(s::PyramidReferenceState) = deepcopy((s.count, s.reference_pixels,
     @test process(relabeled, input).modal_reference == product.modal_reference
 end
 
+function extraction_allocations(result, plan, state)
+    process!(result, plan, state)
+    return @allocated process!(result, plan, state)
+end
+
 @testset "pyramid batch, chunk and single-exposure equivalence" begin
     plan, input = fixture()
     expected = snapshot(process(plan, input))
@@ -79,6 +84,7 @@ end
         @test process!(result, workspace, plan, state) === result
         @test snapshot(result) == expected
         @test snapshot(process!(result, plan, state)) == expected
+        @test extraction_allocations(result, plan, state) == 0
     end
     # Noncontiguous views retain logical axes and exposure ordering.
     padded = zeros(Float32, 8, 6, 6)
@@ -231,6 +237,7 @@ end
     result, workspace = allocate_result(plan), allocate_workspace(plan)
     result.reference_pixels .= 42
     result_before = snapshot(result)
+    @test_throws ArgumentError process!(result, plan, state)
     @test_throws ArgumentError process!(result, workspace, plan, state)
     @test_throws DimensionMismatch process!(result, workspace, plan, chunk(input, 1:1))
     @test snapshot(result) == result_before
@@ -238,6 +245,8 @@ end
     complete = snapshot(state)
     @test_throws ArgumentError process!(state, plan, chunk(input, 1:1))
     @test snapshot(state) == complete
+    aliased = PyramidReferenceProduct(Invalid, state.reference_pixels, zeros(2), 0, 0)
+    @test_throws ArgumentError process!(aliased, plan, state)
     @test_throws ArgumentError process!(result, PyramidReferenceWorkspace(state.reference_pixels), plan, state)
     @test_throws ArgumentError process!(PyramidReferenceProduct(Invalid,
         state.reference_pixels, zeros(2), 0, 0), workspace, plan, state)

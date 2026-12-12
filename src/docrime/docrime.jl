@@ -14,6 +14,7 @@ import ..AdaptiveOpticsCalibration:
     _checked_extent,
     allocate_result,
     allocate_workspace,
+    interaction_matrix,
     prepare,
     process!
 

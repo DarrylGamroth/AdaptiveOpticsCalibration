@@ -367,8 +367,11 @@ function process!(state::LampReferenceState, plan::LampReferencePlan,
     return state
 end
 
+_scratch_arrays(workspace::LampReferenceWorkspace) =
+    (workspace.reference_centroids,)
+
 """
-    process!(result::LampReferenceProduct, workspace, plan::LampReferencePlan, state)
+    process!(result::LampReferenceProduct, [workspace,] plan::LampReferencePlan, state)
 
 Extract a complete `LampReferenceState` into the existing lamp product without
 changing history. The exact declared exposure count is required; incomplete,
@@ -376,21 +379,34 @@ mismatched and aliased calls throw before writes. Eligibility, zero inactive
 rows, whole-product failure and diagnostics match complete-batch processing.
 Workspace remains replaceable and contains no history.
 """
-function process!(result::LampReferenceProduct, workspace::LampReferenceWorkspace,
-                  plan::LampReferencePlan, state::LampReferenceState)
+function process!(
+    result::LampReferenceProduct,
+    plan::LampReferencePlan,
+    state::LampReferenceState,
+)
+    return process!(result, nothing, plan, state)
+end
+
+function process!(
+    result::LampReferenceProduct,
+    workspace::Union{Nothing,LampReferenceWorkspace},
+    plan::LampReferencePlan,
+    state::LampReferenceState,
+)
     _validate_lamp_state(state, plan)
     state.count == plan.sample_count || throw(ArgumentError(
         "lamp state must contain the complete declared exposure count",
     ))
+    scratch = _scratch_arrays(workspace)
     length(result.reference_centroids) == 2 * plan.roi_count &&
-        length(workspace.reference_centroids) == 2 * plan.roi_count &&
+        all(array -> length(array) == 2 * plan.roi_count, scratch) &&
         length(result.eligible) == plan.roi_count &&
         length(result.minimum_flux) == plan.roi_count &&
         length(result.all_training_valid) == plan.roi_count || throw(
         DimensionMismatch("lamp product and scratch dimensions must match the plan"),
     )
     outputs = (result.reference_centroids, result.eligible, result.minimum_flux,
-        result.all_training_valid, workspace.reference_centroids)
+        result.all_training_valid, scratch...)
     inputs = (state.reference_centroids, state.minimum_flux, state.all_training_valid,
         plan.minimum_flux, state.plan.minimum_flux)
     _any_cross_alias(outputs, inputs) && throw(ArgumentError(

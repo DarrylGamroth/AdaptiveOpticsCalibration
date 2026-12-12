@@ -88,6 +88,7 @@ end
     workspace = allocate_workspace(plan)
     product.mean .= 42
     output_before = product_snapshot(product)
+    @test_throws ArgumentError process!(product, plan, state)
     @test_throws ArgumentError process!(product, workspace, plan, state)
     @test product_snapshot(product) == output_before
     process!(state, plan, fill(UInt16(7), 2, 2, 3))
@@ -96,8 +97,9 @@ end
     @test snapshot(state) == complete
     @test_throws DimensionMismatch process!(DarkFrameProduct(Invalid, zeros(1, 2), zeros(2, 2)),
         workspace, plan, state)
-    @test_throws ArgumentError process!(DarkFrameProduct(Invalid, state.mean, zeros(2, 2)),
-        workspace, plan, state)
+    aliased = DarkFrameProduct(Invalid, state.mean, zeros(2, 2))
+    @test_throws ArgumentError process!(aliased, plan, state)
+    @test_throws ArgumentError process!(aliased, workspace, plan, state)
     @test_throws ArgumentError process!(product,
         DarkFrameWorkspace(state.mean, zeros(2, 2)), plan, state)
     @test snapshot(state) == complete
@@ -245,6 +247,7 @@ end
     product = allocate_result(plan)
     workspace = allocate_workspace(plan)
     output_before = product_snapshot(product)
+    @test_throws ArgumentError process!(product, plan, state)
     @test_throws ArgumentError process!(product, workspace, plan, state)
     @test product_snapshot(product) == output_before
     process!(state, plan, chunk(input, 1:1))
@@ -261,6 +264,7 @@ end
         LampReferenceWorkspace(state.reference_centroids), plan, state)
     aliased = LampReferenceProduct(Invalid, zeros(6), fill(false, 3), state.minimum_flux,
         fill(false, 3), 0.0)
+    @test_throws ArgumentError process!(aliased, plan, state)
     @test_throws ArgumentError process!(aliased, workspace, plan, state)
     @test_throws DimensionMismatch process!(LampReferenceProduct(Invalid, zeros(5),
         fill(false, 3), zeros(3), fill(false, 3), 0.0), workspace, plan, state)
@@ -274,9 +278,15 @@ function update_allocations(state, plan, input)
     process!(state, plan, input)
     return @allocated process!(state, plan, input)
 end
-function extraction_allocations(product, workspace, plan, state)
-    process!(product, workspace, plan, state)
-    return @allocated process!(product, workspace, plan, state)
+function check_extraction(product, workspace, plan, state)
+    @test AdaptiveOpticsCalibration.supports_inplace(plan)
+    @test @inferred(process!(product, workspace, plan, state)) === product
+    @test (@allocated process!(product, workspace, plan, state)) == 0
+    expected = product_snapshot(product)
+    fresh = allocate_result(plan)
+    @test @inferred(process!(fresh, plan, state)) === fresh
+    @test (@allocated process!(fresh, plan, state)) == 0
+    @test product_snapshot(fresh) == expected
 end
 
 @testset "bounded state update and extraction resource checks" begin
@@ -285,7 +295,7 @@ end
         state = DarkFrameState(plan)
         @test update_allocations(state, plan, raw) == 0
         process!(state, plan, raw)
-        @test extraction_allocations(allocate_result(plan), allocate_workspace(plan), plan, state) == 0
+        check_extraction(allocate_result(plan), allocate_workspace(plan), plan, state)
     end
     lamp_plan = prepare(LampReference([5.0, 10.0, 4.0], UInt16(100)),
         LampReferenceSpecification(2, 2, 3, 3))
@@ -294,8 +304,8 @@ end
         input = chunk(lamp_fixture(T), 1:1)
         @test update_allocations(state, lamp_plan, input) == 0
         process!(state, lamp_plan, input)
-        @test extraction_allocations(allocate_result(lamp_plan),
-            allocate_workspace(lamp_plan), lamp_plan, state) == 0
+        check_extraction(allocate_result(lamp_plan), allocate_workspace(lamp_plan),
+            lamp_plan, state)
     end
 end
 

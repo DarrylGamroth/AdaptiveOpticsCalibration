@@ -92,11 +92,17 @@ FGA's complete-operation form, and makes caller ownership explicit.
 Preparation may allocate and fail. Processing may mutate only the result and
 workspace. Plans do not retain exact transient input or output bindings.
 
-`process` allocates both result and workspace. The three-argument `process!`
-form allocates workspace and may therefore allocate scratch. Callers requiring
-repeatable scratch use the explicit-workspace form. `allocate_result` and
-`allocate_workspace` are advanced public, non-exported extension seams; a
-method with no scratch can return `nothing` from `allocate_workspace`.
+`process` returns a fresh product. The default allocates a result and
+dispatches to the three-argument `process!`, which normally acquires scratch
+for the four-argument form. A completed reference state already holds the
+statistics needed for extraction. Its three-argument method needs no scratch.
+
+`supports_inplace(plan)` reports whether the plan supplies both
+`allocate_result` and `allocate_workspace`. These public, non-exported
+constructors advertise support for caller-owned results. A plan without
+scratch can return `nothing` from `allocate_workspace`. Allocating-only plans
+specialize `process` directly. This applies to `ModalReconstructor`,
+`MeasurementNulling`, `HeldOutReconstruction` and `PupilResidualRatio`.
 
 ## Namespaces
 
@@ -118,8 +124,11 @@ Scientific types belong in domain modules. The initial expected modules are:
 - `ShackHartmann` (absolute pixel thresholds and weighted-centroid maps)
 - `AtmosphericParameters` (Fried parameter and outer scale from calibrated modal variances)
 
-Types select behavior through dispatch. Each family uses the common interface
-rather than defining algorithm-qualified preparation and execution verbs.
+Types select behavior through dispatch. Each family uses the common interface.
+The domain modules import and extend the same `interaction_matrix`,
+`reconstructor`, `condition_number` and `effective_rank` functions. Matrix
+accessors return existing product storage. Each domain keeps its own product
+types and validity rules.
 
 `ProbeBases.SpatialSinusoidalPushPull` constructs spatial sine/cosine modes
 from explicitly ordered physical actuator positions `rⱼ = (xⱼ, yⱼ)` and
@@ -238,8 +247,8 @@ arrays and a prepared contract with copied lamp thresholds; they retain no
 input frames.
 `process!(state, plan, inputs)` completes one state update, accepting a frame
 or partial batch up to the declared exposure count. State is the caller-owned
-result of that operation, never workspace. `process!(product, workspace, plan,
-state)` extracts the existing product only at the exact declared count, without
+result of that operation, never workspace. `process!(product, plan, state)`
+extracts the product only at the exact declared count, without
 advancing state. Constructing a fresh state resets the history. State updates
 preserve every exposure, numerical-failure flags and diagnostics; invalid
 samples do not disappear through selection or retry. Sequential partitions
