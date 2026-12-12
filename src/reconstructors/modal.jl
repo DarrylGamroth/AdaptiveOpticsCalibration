@@ -7,6 +7,10 @@ only the owned rows in the full modal reconstructor. Compute recovery against
 the owned-mode selector. Evaluate its error on the square submatrix selected
 by `recovery_modes` (all coordinates by default). The caller chooses the
 modal partition, cutoff and acceptance thresholds.
+
+Use `process(plan, ModalReconstructorInputs(; full_poke, half_poke))`.
+The tuple form `process(plan, (full_poke, half_poke))` takes the same order.
+This calculation returns a new product and has no in-place form.
 """
 struct ModalReconstructor{O,F,R,T<:AbstractFloat} <: AbstractCalibrationMethod
     owned_modes::O
@@ -17,6 +21,34 @@ end
 
 ModalReconstructor(owned_modes, fitted_modes; recovery_modes=Colon(), rtol::AbstractFloat) =
     ModalReconstructor(owned_modes, fitted_modes, recovery_modes, rtol)
+
+"""
+    ModalReconstructorInputs(; full_poke, half_poke)
+
+Bind two interaction matrices with matching measurement rows and modal
+columns. Each column is a signed central difference divided by its own
+command span, in measurement units per command unit. The two probe pairs
+use amplitudes `±a` and `±a/2`, respectively.
+
+The full-poke matrix determines the fit and recovery. The derivative error
+is `norm(full_poke - half_poke) / max(norm(half_poke), eps(T))` for the
+shared floating-point type `T`. Both matrices are borrowed read-only.
+"""
+struct ModalReconstructorInputs{T<:AbstractFloat,F<:AbstractMatrix{T},H<:AbstractMatrix{T}}
+    full_poke::F
+    half_poke::H
+
+    function ModalReconstructorInputs(;
+        full_poke::AbstractMatrix{<:AbstractFloat},
+        half_poke::AbstractMatrix{<:AbstractFloat},
+    )
+        T = eltype(full_poke)
+        T === eltype(half_poke) || throw(ArgumentError("poke element types must match"))
+        size(full_poke) == size(half_poke) ||
+            throw(DimensionMismatch("full- and half-poke matrix sizes must match"))
+        return new{T,typeof(full_poke),typeof(half_poke)}(full_poke, half_poke)
+    end
+end
 
 struct ModalReconstructorPlan{P,R} <: AbstractCalibrationPlan
     inverse::P
@@ -55,11 +87,19 @@ end
 
 function process(
     plan::ModalReconstructorPlan,
-    (interaction, half)::Tuple{AbstractMatrix{T},AbstractMatrix{T}},
+    (full_poke, half_poke)::Tuple{AbstractMatrix{T},AbstractMatrix{T}},
 ) where {T<:AbstractFloat}
-    size(interaction) == size(half) == (plan.measurements, plan.modes) ||
+    return process(plan, ModalReconstructorInputs(; full_poke, half_poke))
+end
+
+function process(
+    plan::ModalReconstructorPlan,
+    inputs::ModalReconstructorInputs{T},
+) where {T}
+    (; full_poke, half_poke) = inputs
+    size(full_poke) == size(half_poke) == (plan.measurements, plan.modes) ||
         throw(DimensionMismatch("full- and half-poke matrices must match the modal plan"))
-    inverse = process(plan.inverse, SVDReconstructorInputs(interaction[:, plan.fitted]))
+    inverse = process(plan.inverse, SVDReconstructorInputs(full_poke[:, plan.fitted]))
     matrix = zeros(T, plan.modes, plan.measurements)
     matrix[plan.fitted, :] .= reconstructor(inverse)
     matrix[plan.unowned, :] .= 0
@@ -67,11 +107,11 @@ function process(
     for mode in plan.owned
         selection[mode, mode] = 1
     end
-    recovery = matrix * interaction
+    recovery = matrix * full_poke
     indices = plan.recovery_modes
     recovery_error = norm(recovery[indices, indices] - selection[indices, indices]) /
         sqrt(length(plan.owned))
-    derivative_error = norm(interaction - half) / max(norm(half), eps(T))
+    derivative_error = norm(full_poke - half_poke) / max(norm(half_poke), eps(T))
     cross_talk = isempty(plan.unowned) ? 0.0 :
         norm(recovery[plan.owned, plan.unowned]) / sqrt(length(plan.owned))
     return (;
@@ -86,6 +126,7 @@ end
 Subtract owned-mode command components from unowned probe columns to null
 their measured response. Use a full-row-rank TSVD of the owned response and
 normalize every resulting command column by its maximum absolute value.
+Use `process(plan, (commands, interaction))`. This calculation has no in-place form.
 """
 struct MeasurementNulling{O,T<:AbstractFloat} <: AbstractCalibrationMethod
     owned_modes::O

@@ -15,6 +15,8 @@ import ..AdaptiveOpticsCalibration:
     _checked_extent,
     allocate_result,
     allocate_workspace,
+    condition_number,
+    effective_rank,
     prepare,
     process,
     process!

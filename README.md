@@ -29,30 +29,67 @@ lists the CPU methods, instrument worker entry points, and replay evidence.
 
 ## Interface
 
-The routine interface uses three generic functions with multiple dispatch:
+Prepare a plan once and use `process` to obtain a new product. The method
+selects the equations. The specification fixes the dimensions, coordinates
+and numeric conventions.
 
 ```julia
-plan = prepare(method, specification)
-result = process(plan, inputs)
-process!(result, plan, inputs)
+using AdaptiveOpticsCalibration
+using AdaptiveOpticsCalibration.InteractionMatrices: CentralDifference
+
+plan = prepare(CentralDifference(0.5), 2)
+inputs = ([2.0, 1.0], [1.0, 3.0])
+result = process(plan, inputs)  # [1.0, -2.0]
 ```
 
-The method selects the equations and scientific policy. The specification,
-array types, and any explicitly supported execution target select compatible
-implementations. A plan is run-immutable, workspace is replaceable scratch,
-and the result is a caller-visible calibration product.
+Most plans can also write into an existing result. The development version
+provides `AdaptiveOpticsCalibration.supports_inplace(plan)` so callers can
+check before reusing storage.
+`ModalReconstructor`, `MeasurementNulling`, `HeldOutReconstruction` and
+`PupilResidualRatio` support only the allocating form above.
 
-`process(plan, inputs)` allocates a compatible result and workspace.
-`process!(result, plan, inputs)` allocates workspace scratch; retain a
-workspace and use the four-argument form for repeatable scratch, allocation
-control, or KernelAbstractions execution. `allocate_result` and
-`allocate_workspace` are advanced public, non-exported extension seams.
+```julia
+if AdaptiveOpticsCalibration.supports_inplace(plan)
+    process!(result, plan, inputs)
+end
+```
+
+The three-argument form can allocate scratch. For repeated operations with
+caller-owned scratch, use the advanced storage interface on a supported plan.
 
 ```julia
 result = AdaptiveOpticsCalibration.allocate_result(plan)
 workspace = AdaptiveOpticsCalibration.allocate_workspace(plan)
 process!(result, workspace, plan, inputs)
 ```
+
+### Modal reconstruction
+
+The development version provides named inputs for two matrices of the same size.
+Rows are measurements and columns are modes. Divide each signed response
+difference by its own command span before fitting.
+
+```julia
+using AdaptiveOpticsCalibration.Reconstructors
+
+full_poke = Float64[1 0; 0 2; 1 1]
+half_poke = 0.9 .* full_poke
+plan = prepare(ModalReconstructor(1:2, 1:2; rtol=1e-10),
+    ReconstructorSpecification(3, 2, Float64))
+inputs = ModalReconstructorInputs(; full_poke, half_poke)
+fit = process(plan, inputs)
+```
+
+The full-poke matrix determines the reconstructor and recovery. The
+half-poke norm normalizes the derivative error, which is 1/9 here.
+The positional form `process(plan, (full_poke, half_poke))` remains supported.
+
+The domain modules share `reconstructor`, `interaction_matrix`,
+`condition_number` and `effective_rank`. Each accessor dispatches on its
+product type. Qualify domain-specific types such as
+`DOCRIME.InteractionMatrixProduct` and `InteractionMatrices.InteractionMatrixProduct`.
+
+### Execution targets
 
 Supported data-parallel operations can instead be prepared for an explicit
 KernelAbstractions backend:
@@ -83,8 +120,7 @@ parallel, algorithm-qualified preparation or execution entry points.
 See [DESIGN.md](DESIGN.md) for the ownership contract and
 [MIGRATION.md](MIGRATION.md) for the source inventory and migration gates.
 
-For example, a covariance-form MAP reconstructor uses the same prepared
-operation shape as every other family:
+A covariance-form MAP reconstructor uses the same interface.
 
 ```julia
 using AdaptiveOpticsCalibration
@@ -240,6 +276,11 @@ process!(lamp_state, lamp_plan, lamp_chunk) # LampReferenceInputs, one or more e
 # Repeat for exactly N exposures; centroids must remain absolute detector pixels.
 lamp = process(lamp_plan, lamp_state)
 ```
+
+After all declared exposures arrive, `process!(dark, dark_plan, dark_state)`
+writes into an existing product without allocating batch scratch. Completed
+lamp and pyramid states support the same operation. Extraction leaves the
+history intact. Construct a fresh state for the next window.
 
 Pyramid references consume ordered successful FGA reconstruction outputs after
 orchestration has discarded priming exposures:

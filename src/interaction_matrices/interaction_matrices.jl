@@ -17,6 +17,7 @@ import ..AdaptiveOpticsCalibration:
     _hadamard_order,
     allocate_result,
     allocate_workspace,
+    interaction_matrix,
     prepare,
     process!
 

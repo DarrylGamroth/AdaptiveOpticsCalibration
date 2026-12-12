@@ -208,23 +208,37 @@ function process!(state::DarkFrameState, plan::DarkFramePlan,
     return state
 end
 
+_scratch_arrays(workspace::DarkFrameWorkspace) =
+    (workspace.mean, workspace.sum_squared_deviations)
+
 """
-    process!(result::DarkFrameProduct, workspace, plan::DarkFramePlan, state)
+    process!(result::DarkFrameProduct, [workspace,] plan::DarkFramePlan, state)
 
 Extract a complete dark product from `DarkFrameState` without changing history.
 The count must equal the plan's exact exposure count; incomplete, mismatched
 or aliased calls throw before writes. Units, unbiased variance and numerical
 failure behavior match complete-batch processing. Workspace remains replaceable.
 """
-function process!(result::DarkFrameProduct, workspace::DarkFrameWorkspace,
-                  plan::DarkFramePlan, state::DarkFrameState)
+function process!(
+    result::DarkFrameProduct,
+    plan::DarkFramePlan,
+    state::DarkFrameState,
+)
+    return process!(result, nothing, plan, state)
+end
+
+function process!(
+    result::DarkFrameProduct,
+    workspace::Union{Nothing,DarkFrameWorkspace},
+    plan::DarkFramePlan,
+    state::DarkFrameState,
+)
     _validate_dark_state(state, plan)
     state.count == plan.sample_count || throw(ArgumentError(
         "dark state must contain the complete declared exposure count",
     ))
     expected = (plan.rows, plan.columns)
-    outputs = (result.mean, result.variance, workspace.mean,
-        workspace.sum_squared_deviations)
+    outputs = (result.mean, result.variance, _scratch_arrays(workspace)...)
     for array in outputs
         size(array) == expected || throw(DimensionMismatch(
             "dark product and workspace dimensions must match the plan",
