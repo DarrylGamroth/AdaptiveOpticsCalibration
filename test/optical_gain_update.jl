@@ -1,3 +1,5 @@
+module OpticalGainUpdateTests
+
 using Test
 import AdaptiveOpticsCalibration as AOC
 import AdaptiveOpticsCalibration.OpticalGains as OG
@@ -94,4 +96,6 @@ import AdaptiveOpticsCalibration.OpticalGains as OG
     @test exact.valid[1:2] == [false, false]
     @test exact.optical_gains[1:2] == [0.125, 0]
     @test exact.correction[1:2] == [1, 1]
+end
+
 end

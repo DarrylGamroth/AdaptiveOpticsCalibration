@@ -1,3 +1,8 @@
+module ModalVibrationTests
+
+using Test
+using AdaptiveOpticsCalibration
+import AdaptiveOpticsCalibration: allocate_result, allocate_workspace
 using AdaptiveOpticsCalibration.ModalVibration
 using LinearAlgebra: Diagonal, I, eigvals
 
@@ -267,4 +272,6 @@ end
         LQGSynthesisDiagnostics[]))
     @test_throws ArgumentError coefficient_bank(LQGSynthesisProduct(LQGCoefficients[],
         LQGSynthesisDiagnostics[]))
+end
+
 end

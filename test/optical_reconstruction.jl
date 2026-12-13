@@ -1,3 +1,7 @@
+module OpticalReconstructionTests
+
+using Test
+using AdaptiveOpticsCalibration
 using AdaptiveOpticsCalibration.Diagnostics: HeldOutReconstruction, PupilResidualRatio
 using AdaptiveOpticsCalibration.InteractionMatrices: CentralDifference
 using AdaptiveOpticsCalibration.Reconstructors:
@@ -104,4 +108,6 @@ end
     @test process(pupil, ([2.0, 4.0], [8.0, 9.0])) == 0.5
     @test process(pupil, ([2.0, 2.0], [3.0, 3.0])) == 0
     @test_throws DimensionMismatch process(pupil, ([1.0], [1.0]))
+end
+
 end

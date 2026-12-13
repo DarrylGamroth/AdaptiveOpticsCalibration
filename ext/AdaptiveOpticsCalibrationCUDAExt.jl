@@ -1,8 +1,8 @@
 module AdaptiveOpticsCalibrationCUDAExt
 
-using AdaptiveOpticsCalibration
-using CUDA
-using LinearAlgebra
+import AdaptiveOpticsCalibration
+import CUDA
+using LinearAlgebra: svd
 
 const PhaseRetrieval = AdaptiveOpticsCalibration.PhaseRetrieval
 const Tomography = AdaptiveOpticsCalibration.Tomography

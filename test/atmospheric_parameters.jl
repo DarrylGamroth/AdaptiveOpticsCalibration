@@ -1,3 +1,5 @@
+module AtmosphericParametersTests
+
 using AdaptiveOpticsCalibration
 using AdaptiveOpticsCalibration.AtmosphericParameters
 using Test
@@ -88,4 +90,6 @@ using Test
         ModalVarianceInputs(result.fitted_variance_m2, noise))
     @test result.r0_m ≈ truth rtol=5e-15
     @test result.fitted_variance_m2 ≈ turbulence rtol=5e-15
+end
+
 end

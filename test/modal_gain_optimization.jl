@@ -1,3 +1,8 @@
+module ModalGainOptimizationTests
+
+using Test
+using AdaptiveOpticsCalibration
+import AdaptiveOpticsCalibration: allocate_result, allocate_workspace
 using AdaptiveOpticsCalibration.ModalGainOptimization
 using LinearAlgebra: eigvals
 
@@ -192,4 +197,6 @@ end
     @test process!(product, workspace, plan, inputs) === product
     @test product.residual_variance ≈ expected
     @test process!(product, plan, inputs).residual_variance ≈ expected
+end
+
 end

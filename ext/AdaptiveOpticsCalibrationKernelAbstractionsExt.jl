@@ -1,8 +1,8 @@
 module AdaptiveOpticsCalibrationKernelAbstractionsExt
 
-using AdaptiveOpticsCalibration
-using FFTW
-using LinearAlgebra
+import AdaptiveOpticsCalibration
+import FFTW
+using LinearAlgebra: Hermitian, cholesky!, issuccess, ldiv!, lu!, mul!
 
 import KernelAbstractions
 

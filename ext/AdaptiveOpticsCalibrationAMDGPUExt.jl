@@ -1,8 +1,8 @@
 module AdaptiveOpticsCalibrationAMDGPUExt
 
-using AdaptiveOpticsCalibration
-using AMDGPU
-using LinearAlgebra
+import AdaptiveOpticsCalibration
+import AMDGPU
+using LinearAlgebra: SingularException, svd
 
 const PhaseRetrieval = AdaptiveOpticsCalibration.PhaseRetrieval
 const OpticalGains = AdaptiveOpticsCalibration.OpticalGains

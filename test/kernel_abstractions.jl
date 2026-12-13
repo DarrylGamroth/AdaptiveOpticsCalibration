@@ -5,7 +5,8 @@ import AdaptiveOpticsCalibration: allocate_result, allocate_workspace
 using KernelAbstractions
 using LinearAlgebra
 using Test
-using ..PhaseRetrievalTests: FrozenLinearizedLiFTModel
+
+include("fixtures/lift_model.jl")
 
 const IM = AdaptiveOpticsCalibration.InteractionMatrices
 const PB = AdaptiveOpticsCalibration.ProbeBases

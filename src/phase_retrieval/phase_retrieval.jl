@@ -8,7 +8,8 @@ a plant simulator.
 """
 module PhaseRetrieval
 
-using LinearAlgebra
+using LinearAlgebra:
+    Hermitian, LAPACK, cholesky!, diagind, issuccess, ldiv!, mul!, norm, qr!, svd
 
 import ..AdaptiveOpticsCalibration:
     AbstractCalibrationMethod,
@@ -22,6 +23,9 @@ import ..AdaptiveOpticsCalibration:
     process!
 
 include("types.jl")
+include("preparation.jl")
+include("observations.jl")
+include("linear_steps.jl")
 include("solver.jl")
 include("device_solver.jl")
 

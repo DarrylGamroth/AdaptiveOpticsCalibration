@@ -1,3 +1,8 @@
+module FocalPlaneSharpeningTests
+
+using Test
+using AdaptiveOpticsCalibration
+import AdaptiveOpticsCalibration: allocate_result, allocate_workspace
 using AdaptiveOpticsCalibration.FocalPlaneSharpening
 
 # Independently written equation references. The legacy equipment script is
@@ -352,4 +357,6 @@ end
     @test repeated.next_state.second_moment == result.next_state.second_moment
     @test process(plan, AdamInputs(view(q,:), view(g,:),
         AdamState(view(m,:),view(v,:),0;beta1=.9,beta2=.99))).candidate == result.candidate
+end
+
 end
