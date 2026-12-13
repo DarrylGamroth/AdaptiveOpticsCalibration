@@ -1,0 +1,20 @@
+"""
+Pairwise focal-plane electric-field estimation and electric-field conjugation
+from explicit ordered measurements and responses. Plant acquisition and command
+adoption belong to the caller.
+"""
+module FocalPlaneWavefrontControl
+
+using LinearAlgebra: mul!, svd!, adjoint, norm
+
+import ..AdaptiveOpticsCalibration: AbstractCalibrationMethod, AbstractCalibrationPlan,
+    _any_cross_alias, _any_pair_alias, _checked_extent, _require_cpu_arrays,
+    allocate_result, allocate_workspace, prepare, process!
+
+export PairwiseProbing, ProbeSpecification, PairwiseProbeInputs, PairwiseProbeProduct
+export ElectricFieldConjugation, EFCSpecification, EFCInputs, EFCProduct
+
+include("pairwise_probing.jl")
+include("electric_field_conjugation.jl")
+
+end

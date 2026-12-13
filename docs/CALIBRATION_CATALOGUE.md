@@ -20,6 +20,7 @@ references and selected additions. It is not instrument qualification evidence.
 | Atmospheric parameters | Profile fit for r₀ and L₀ | Fit measured, noise-corrected modal OPD variances against reference templates in the same basis. The profile reports which outer scales are consistent with the declared tolerance. |
 | Modal controller gains | One-sided PSD estimation and delay-aware integrator gain selection | Independent open-loop and noise-only modal records give a residual variance prediction and gain margin for each selected gain. |
 | Misregistration | Complete-data meta-sensitivity estimator implemented | Supplied response matrices and ordered sensitivities; RTC/plant acquisition and physical parameter interpretation remain outside AOC. |
+| Pairwise focal-plane estimation and EFC | CPU signed probe estimation and regularized one- or two-mirror correction implemented | Physical acquisition, spectral association, calibration, and actuator adoption remain with the composing application. Includes rank and box optimality diagnostics. |
 | LiFT | Iterative focal-plane phase retrieval implemented | Requires a supplied forward model and conventions; distinct from optimizing an image-sharpness metric. |
 | Reconstructors | SVD, Tikhonov, covariance-weighted MAP and stroke-weighted methods implemented | Require accepted input matrices, covariances, priors, coordinates and numerical policy. They do not validate an interaction acquisition by themselves. |
 
