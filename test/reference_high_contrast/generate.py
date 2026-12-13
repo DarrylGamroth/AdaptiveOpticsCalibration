@@ -1,4 +1,4 @@
-"""Generate HCIPy focal-plane wavefront-control references.
+"""Generate HCIPy focal-plane wavefront-control and modal contrast references.
 
 Run with Python, NumPy, and HCIPy source revision
 69ec95b372e3dc6fc16b34cde8291feeffb13cc9 on PYTHONPATH. Reference: HCIPy's
@@ -161,12 +161,96 @@ def wavefront_control(out):
     arrays(out, "pairwise_fit", fit)
 
 
+def contrast_budget(out):
+    print("[contrast_budget]", file=out)
+    n = 12
+    diameter = 1.6e-3
+    wavelengths = np.array([625e-9, 675e-9])
+    spectral_weights = np.array([.45, .55])
+    pupil = hp.make_pupil_grid(n, diameter)
+    aperture = hp.Field(np.ones(pupil.size), pupil)
+    coronagraph = hp.PerfectCoronagraph(aperture, order=2)
+    q = np.array([[1, 0], [0, 1], [2, 1], [-2, -1], [1, -2], [-1, 2]])
+    basis = []
+    for cy in [-diameter / 4, diameter / 4]:
+        for cx in [-diameter / 4, diameter / 4]:
+            local_x = (pupil.x - cx) / (diameter / 4)
+            local_y = (pupil.y - cy) / (diameter / 4)
+            mask = (abs(local_x) < 1) & (abs(local_y) < 1)
+            basis.extend([mask.astype(float), mask * local_x, mask * local_y])
+    modes = hp.ModeBasis([hp.Field(mode, pupil) for mode in basis])
+    basis = np.array(basis).T
+    count = basis.shape[1]
+    root = np.eye(count) + .22 * np.roll(np.eye(count), 1, axis=1)
+    model = root @ root.T
+    phase_variance = np.einsum("pi,ij,pj->p", basis, model, basis).mean()
+    # Normalize by the pupil-average RMS phase at the shortest wavelength.
+    radians_to_opd = wavelengths.min() / (2 * np.pi * np.sqrt(phase_variance))
+    opd_rms_scale = .03 * radians_to_opd
+    cov = model * opd_rms_scale**2
+    diagonal_cov = np.diag(cov)
+    spatial_weights = np.array([.25, .15, .2, .2, .15, .05])
+    fields, responses, weights, means, diagonal_means = [], [], [], [], []
+    pastis = np.zeros((count, count))
+    for wavelength, spectral_weight in zip(wavelengths, spectral_weights):
+        sampling = wavelength / diameter
+        focal = hp.make_uniform_grid([n, n], n * sampling, has_center=True)
+        focus = hp.FraunhoferPropagator(pupil, focal, focal_length=1.)
+        indices = [np.argmin((focal.x - x * sampling)**2 + (focal.y - y * sampling)**2)
+                   for x, y in q]
+        peak = focus(hp.Wavefront(aperture, wavelength)).intensity.max()
+        lin = hp.linearize_optical_system(
+            lambda wf: focus(coronagraph(wf)), aperture, modes, wavelength, mode_type="opd"
+        )
+        fields.extend(lin.static_field[indices] / np.sqrt(peak))
+        responses.extend(lin.field_response.transformation_matrix[indices] / np.sqrt(peak))
+        means.extend(lin.intensity_from_covariance(cov)[indices] / peak)
+        diagonal_means.extend(lin.intensity_from_covariance(diagonal_cov)[indices] / peak)
+        weight = spectral_weight * spatial_weights
+        weights.extend(weight)
+        all_weights = np.zeros(focal.size)
+        all_weights[indices] = weight / peak
+        pastis += lin.pastis_matrix(all_weights)
+
+    # Independent nonlinear Fraunhofer sums after removing the pupil mean.
+    # Normalize by the unocculted diffraction peak in each channel.
+    rng = np.random.default_rng(516722)
+    size = 32768
+    normal_modes = rng.standard_normal((size, count)) @ root.T
+    summed_phase = normal_modes @ basis.T
+    direct = np.exp(-2j*np.pi*(np.outer(pupil.x, q[:, 0]) + np.outer(pupil.y, q[:, 1])) /
+                    diameter) / pupil.size
+    def exact_intensity(radians):
+        total = np.zeros(size)
+        for wavelength, spectral_weight in zip(wavelengths, spectral_weights):
+            optical_field = np.exp(2j * np.pi * radians * radians_to_opd / wavelength * summed_phase)
+            optical_field -= optical_field.mean(axis=1, keepdims=True)
+            total += spectral_weight * (abs(optical_field @ direct)**2 @ spatial_weights)
+        return total.mean(), total.std(ddof=1) / np.sqrt(size)
+    amplitudes = np.array([.01, .03, .10, .30, .60])
+    mc = np.array([exact_intensity(amplitude) for amplitude in amplitudes])
+    print(f"ensemble_count = {size}", file=out)
+    print("seed = 516722", file=out)
+    arrays(out, "wavelengths_m", wavelengths)
+    arrays(out, "rms_phase_radians", amplitudes)
+    arrays(out, "weights", weights)
+    arrays(out, "reference", fields)
+    arrays(out, "response", responses)
+    arrays(out, "covariance", cov)
+    arrays(out, "expected_intensity", means)
+    arrays(out, "expected_diagonal_intensity", diagonal_means)
+    arrays(out, "pastis_matrix", pastis)
+    arrays(out, "monte_carlo_mean", mc[:, 0])
+    arrays(out, "monte_carlo_standard_error", mc[:, 1])
+
+
 def main():
     path = Path(__file__).with_name("hcipy.toml")
     with path.open("w") as out:
         print("# HCIPy revision 69ec95b372e3dc6fc16b34cde8291feeffb13cc9.", file=out)
         print("# Reproduce with generate.py. Matrices are stored as rows.", file=out)
         wavefront_control(out)
+        contrast_budget(out)
 
 
 if __name__ == "__main__":

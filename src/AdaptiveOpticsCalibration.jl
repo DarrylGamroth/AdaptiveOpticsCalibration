@@ -29,6 +29,7 @@ include("shack_hartmann/shack_hartmann.jl")
 include("atmospheric_parameters/atmospheric_parameters.jl")
 include("focal_plane_sharpening/focal_plane_sharpening.jl")
 include("focal_plane_wavefront_control/focal_plane_wavefront_control.jl")
+include("contrast_budgets/contrast_budgets.jl")
 
 export AbstractCalibrationMethod, AbstractCalibrationPlan, KernelExecution
 export prepare, process, process!
@@ -46,5 +47,6 @@ export ShackHartmann
 export AtmosphericParameters
 export FocalPlaneSharpening
 export FocalPlaneWavefrontControl
+export ContrastBudgets
 
 end
