@@ -6,6 +6,19 @@ package under the [MIT license](../LICENSE) and is the source for the active
 Julia registry entries. The separate private development repository retains
 the earlier integration history and historical release trees.
 
+## v0.18.1
+
+This release packages the implementation at `16ea727`. It adds
+[probe-pair estimation and electric-field conjugation](src/estimation.md)
+and [modal field statistics and contrast budgets](src/reconstruction.md).
+These CPU methods use the existing calibration interface. Callers retain
+control of probe acquisition, loop gain and command adoption.
+
+The release includes tests for modal unit changes, actuator precision,
+retained singular modes and prepared storage ownership. The independent
+optical comparisons use the [HCIPy fixture](../test/reference_high_contrast/hcipy.toml).
+The Julia minimum and runtime dependencies are unchanged.
+
 ## v0.18.0
 
 This release packages the implementation merged at `6382a79`. It fixes
