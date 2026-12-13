@@ -79,8 +79,11 @@ alone generally cannot recover an arbitrary complex field in every channel.
 The response columns may describe both mirrors. Verify that the probe design
 spans both quadratures and that the response supports the chosen dark-hole
 geometry. Absolute actuator bounds apply to the current realized command
-plus δ. A bounded result exposes a KKT residual, which measures first-order
-optimality under the bounds, and a convergence flag. In the unbounded
+plus δ. Preparation rounds limits inward to the response precision and
+rejects empty intervals. A bounded result exposes a KKT residual, which
+measures first-order optimality under the bounds. Check `converged` before
+adopting either solver's command. The unbounded solver checks the effect of
+rounding the absolute command in the retained singular modes. In the unbounded
 identity-metric case, the HCIPy Tikhonov parameter `rcond` corresponds to
 β = (rcond × σₘₐₓ)² for the weighted real-stacked response.
 [EFC](https://doi.org/10.1364/OE.15.012338) ·

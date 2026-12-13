@@ -56,7 +56,9 @@ define the diagonal squared-stroke metric and default to ones.
 
 Optional matching lower/upper vectors impose box constraints in the same
 **absolute physical actuator command** coordinates as the response columns.
-Infinite endpoints leave selected directions unbounded. When using a modal
+Infinite endpoints leave selected directions unbounded. Limits round inward
+to the response precision. Both the applied command and the candidate must
+lie inside that representable interval. When using a modal
 response matrix, first transform to actuator coordinates to impose actuator
 limits. Preparation makes its own copy of the numerical design.
 """
@@ -103,6 +105,7 @@ end
 struct _EFCUnbounded{T}
     component_transpose::Matrix{T}
     command_vectors::Matrix{T}
+    singular_values::Vector{T}
 end
 
 struct _EFCBounds{T}
@@ -187,7 +190,8 @@ function _prepare_efc_solver(design::Matrix{T}, penalty, ::Nothing, ::Nothing, r
             factorization.S[component]
     end
     all(isfinite, components) || throw(ArgumentError("EFC inverse overflowed"))
-    return _EFCUnbounded(components, Matrix(adjoint(view(factorization.Vt, 1:keep, :))))
+    return _EFCUnbounded(components, Matrix(adjoint(view(factorization.Vt, 1:keep, :))),
+        factorization.S[1:keep])
 end
 
 function _prepare_efc_solver(
@@ -197,10 +201,19 @@ function _prepare_efc_solver(
     n = size(design, 2)
     length(lower) == n && length(upper) == n ||
         throw(DimensionMismatch("EFC absolute command bounds"))
-    low, high = Vector{T}(lower), Vector{T}(upper)
+    low, high = Vector{T}(undef, n), Vector{T}(undef, n)
     for column in 1:n
-        low[column] < T(Inf) && high[column] > T(-Inf) && low[column] <= high[column] ||
+        lo, hi = lower[column], upper[column]
+        lo <= hi ||
             throw(ArgumentError("invalid EFC absolute command bounds"))
+        # Rational conversion can round the denominator before the division.
+        # Check the directed results against the original endpoints.
+        a, b = T(lo, RoundUp), T(hi, RoundDown)
+        low[column] = a < lo ? nextfloat(a) : a
+        high[column] = b > hi ? prevfloat(b) : b
+        lo <= low[column] <= high[column] <= hi &&
+            low[column] < T(Inf) && high[column] > T(-Inf) ||
+            throw(ArgumentError("no representable command within EFC bounds"))
     end
     curvature = copy(penalty)
     for column in 1:n
@@ -223,7 +236,8 @@ in supplied command units. A box-constrained solve reports its half-objective
 KKT residual and `converged` flag. An unbounded solve reports the gradient
 infinity norm and completes in one SVD application. Numerical overflow
 or a material loss of the correction when forming the absolute command
-leaves `converged=false`.
+leaves `converged=false`. The SVD solver checks rounding in both command
+units and the retained modes of the weighted, regularized system.
 """
 mutable struct EFCProduct{T}
     increment::Vector{T}
@@ -242,6 +256,7 @@ struct EFCWorkspace{T}
     field::Vector{T}
     residual::Vector{T}
     spectral::Vector{T}
+    command_error::Vector{T}
 end
 
 function allocate_result(plan::EFCPlan{T}) where {T}
@@ -256,22 +271,27 @@ _spectral_count(::_EFCBounds) = 0
 function allocate_workspace(plan::EFCPlan{T}) where {T}
     rows = size(plan.design, 1)
     return EFCWorkspace(zeros(T, rows), zeros(T, rows),
-        zeros(T, _spectral_count(plan.solver)))
+        zeros(T, _spectral_count(plan.solver)), zeros(T, size(plan.design, 2)))
 end
 
 _efc_target(::Nothing, k, ::Type{T}) where {T} = zero(Complex{T})
 _efc_target(target, k, ::Type{T}) where {T} = Complex{T}(target[k])
 _efc_command(::Nothing, k, ::Type{T}) where {T} = zero(T)
-_efc_command(command, k, ::Type{T}) where {T} = T(command[k])
+_efc_command(command, k, ::Type) = float(command[k])
+
+_efc_storage(solver::_EFCUnbounded) =
+    (solver.component_transpose, solver.command_vectors, solver.singular_values)
+_efc_storage(solver::_EFCBounds) = (solver.lower, solver.upper, solver.curvature)
 
 function _validate_efc_inputs(plan::EFCPlan{T}, output, workspace, inputs) where {T}
     samples = length(plan.square_root_weights)
     rows, commands = size(plan.design)
     results = (output.increment, output.command, output.saturated)
-    storage = (workspace.field, workspace.residual, workspace.spectral)
+    storage = (workspace.field, workspace.residual, workspace.spectral, workspace.command_error)
     all(result -> length(result) == commands, results) ||
         throw(DimensionMismatch("EFC result command length"))
     length(workspace.field) == rows && length(workspace.residual) == rows &&
+        length(workspace.command_error) == commands &&
         length(workspace.spectral) == _spectral_count(plan.solver) ||
         throw(DimensionMismatch("EFC workspace dimensions"))
     length(inputs.field) == samples || throw(DimensionMismatch("EFC field sample count"))
@@ -281,9 +301,12 @@ function _validate_efc_inputs(plan::EFCPlan{T}, output, workspace, inputs) where
     isnothing(command) || length(command) == commands ||
         throw(DimensionMismatch("EFC applied command count"))
     arrays = filter(!isnothing, (inputs.field, inputs.target, command))
+    prepared = (plan.design, plan.square_root_weights, plan.stroke_penalty,
+        _efc_storage(plan.solver)...)
     destinations = (results..., storage...)
     _require_cpu_arrays(arrays..., destinations...)
-    (_any_pair_alias(destinations) || _any_cross_alias(destinations, arrays)) &&
+    (_any_pair_alias(destinations) || _any_cross_alias(destinations, arrays) ||
+        _any_cross_alias(destinations, prepared)) &&
         throw(ArgumentError("EFC destination storage aliases other storage"))
     isnothing(command) || all(value -> isfinite(T(value)), command) ||
         throw(ArgumentError("EFC applied command must be finite"))
@@ -293,10 +316,10 @@ end
 
 _validate_efc_baseline(::_EFCUnbounded, _) = nothing
 
-function _validate_efc_baseline(solver::_EFCBounds{T}, command) where {T}
+function _validate_efc_baseline(solver::_EFCBounds, command)
     isnothing(command) && throw(ArgumentError("EFC bounds require the applied command"))
     for column in eachindex(solver.lower)
-        solver.lower[column] <= T(command[column]) <= solver.upper[column] ||
+        solver.lower[column] <= command[column] <= solver.upper[column] ||
             throw(ArgumentError("applied command must lie within the EFC bounds"))
     end
     return nothing
@@ -356,7 +379,7 @@ _efc_kkt_satisfied(::_EFCBounds, value, cutoff) = isfinite(cutoff) && value <= c
 
 function _relative_bounds(solver::_EFCBounds, inputs, column, ::Type{T}) where {T}
     base = _efc_command(inputs.applied_command, column, T)
-    return solver.lower[column] - base, solver.upper[column] - base
+    return T(solver.lower[column] - base), T(solver.upper[column] - base)
 end
 
 _relative_bounds(::_EFCUnbounded, _, column, ::Type{T}) where {T} = (T(-Inf), T(Inf))
@@ -401,22 +424,42 @@ function _efc_solve!(output, workspace, plan, inputs, solver::_EFCBounds{T}) whe
     return plan.max_sweeps, cutoff
 end
 
-function _efc_publish!(output::EFCProduct{T}, inputs, solver) where {T}
+# The bounded solver checks the realized command with the projected KKT residual.
+_efc_rounding_ok(::_EFCBounds, workspace) = true
+
+function _efc_rounding_ok(solver::_EFCUnbounded{T}, workspace) where {T}
+    # Compare Σ Vᵀ δu with the intended correction in the same retained modes.
+    # A small command error can otherwise erase an entire optical correction.
+    σ = solver.singular_values
+    modes = workspace.spectral
+    correction = zero(T)
+    for i in eachindex(σ)
+        correction = max(correction, abs(σ[i] * modes[i]))
+    end
+    mul!(modes, transpose(solver.command_vectors), workspace.command_error)
+    tolerance = sqrt(eps(T)) * correction
+    return isfinite(tolerance) && all(i -> abs(σ[i] * modes[i]) <= tolerance, eachindex(σ))
+end
+
+function _efc_publish!(output::EFCProduct{T}, workspace, inputs, solver) where {T}
     magnitude = zero(T)
     representation_error = zero(T)
     for column in eachindex(output.increment)
         base = _efc_command(inputs.applied_command, column, T)
         lower, upper, bounded = _absolute_bounds(solver, column, T)
         proposed = output.increment[column]
-        command = clamp(base + proposed, lower, upper)
+        command = clamp(T(base + proposed), lower, upper)
         output.command[column] = command
-        realized = command - base
+        # Subtract the actual baseline before narrowing a mixed-precision stroke.
+        realized = T(command - base)
         output.increment[column] = realized
         output.saturated[column] = bounded && (command == lower || command == upper)
         magnitude = max(magnitude, abs(proposed))
-        representation_error = max(representation_error, abs(realized - proposed))
+        workspace.command_error[column] = realized - proposed
+        representation_error = max(representation_error, abs(workspace.command_error[column]))
     end
-    return representation_error <= sqrt(eps(T)) * magnitude
+    iszero(representation_error) && return true
+    return representation_error <= sqrt(eps(T)) * magnitude && _efc_rounding_ok(solver, workspace)
 end
 
 _absolute_bounds(::_EFCUnbounded, column, ::Type{T}) where {T} = (T(-Inf), T(Inf), false)
@@ -430,7 +473,7 @@ function process!(
     _validate_efc_inputs(plan, output, workspace, inputs)
     _efc_field!(workspace.field, plan.square_root_weights, inputs)
     sweeps, cutoff = _efc_solve!(output, workspace, plan, inputs, plan.solver)
-    representable = _efc_publish!(output, inputs, plan.solver)
+    representable = _efc_publish!(output, workspace, inputs, plan.solver)
     residual = _efc_residual!(workspace, plan, output.increment)
     output.initial_intensity = sum(abs2, workspace.field)
     output.predicted_intensity = sum(abs2, residual)

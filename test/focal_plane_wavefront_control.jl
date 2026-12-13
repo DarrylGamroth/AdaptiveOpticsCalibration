@@ -122,6 +122,61 @@ end
     @test !rounding.converged
 end
 
+@testset "EFC convergence after rounding absolute commands" begin
+    # Losing the smaller command leaves half of the correctable light.
+    G = ComplexF32[1 1e6im]
+    field = ComplexF32[-.01-.01im]
+    spec = EFCSpecification(G, Float32[1])
+    plan = prepare(ElectricFieldConjugation(), spec)
+    exact = process(plan, EFCInputs(field))
+    @test exact.converged
+    @test exact.predicted_intensity < 1f-16
+    rounded = process(plan, EFCInputs(field; applied_command=Float32[0, 1]))
+    @test rounded.increment[2] == 0
+    @test rounded.predicted_intensity ≈ rounded.initial_intensity / 2
+    @test !rounded.converged
+
+    # A deliberate rank cutoff leaves a gradient outside the retained subspace.
+    truncated = prepare(ElectricFieldConjugation(; rank_rtol=1e-4), spec)
+    retained = process(truncated, EFCInputs(field; applied_command=Float32[1, 0]))
+    @test retained.converged
+    @test retained.predicted_intensity ≈ retained.initial_intensity / 2
+
+    # A higher-precision applied command can move even for a zero proposal.
+    sensitive = prepare(ElectricFieldConjugation(),
+        EFCSpecification(fill(ComplexF32(1e6), 1, 1), [1.]))
+    base = 1 + 2e-8
+    moved = process(sensitive, EFCInputs(ComplexF32[0]; applied_command=[base]))
+    @test only(moved.increment) == Float32(only(moved.command) - base)
+    @test moved.predicted_intensity ≈ (1e6 * (1 - base))^2 rtol=4eps(Float32)
+    @test !moved.converged
+end
+
+@testset "Mixed precision absolute actuator limits" begin
+    response = fill(ComplexF32(1), 1, 1)
+    bounded(lo, hi) = prepare(ElectricFieldConjugation(),
+        EFCSpecification(response, [1.]; lower=[lo], upper=[hi]))
+    plan = bounded(-0.1, 0.1)
+    for sign in (-1, 1)
+        result = process(plan, EFCInputs(ComplexF32[-sign]; applied_command=[0.]))
+        @test result.converged && only(result.saturated)
+        @test -0.1 <= only(result.command) <= 0.1
+        @test only(result.command) == sign * prevfloat(0.1f0)
+    end
+    @test_throws ArgumentError bounded(0.1000000001, 0.1)
+    @test_throws ArgumentError bounded(0.1, 0.1) # No Float32 in the interval.
+    @test_throws ArgumentError process(bounded(-1., 1.),
+        EFCInputs(ComplexF32[0]; applied_command=[nextfloat(1.)]))
+
+    # Rounding the denominator before division can cost a second ulp.
+    limit = 2^24 // (2^24 + 3)
+    for sign in (-1, 1)
+        plan = sign > 0 ? bounded(limit, 2) : bounded(-2, -limit)
+        result = process(plan, EFCInputs(ComplexF32[sign]; applied_command=[sign]))
+        @test sign * only(result.command) == Float32(BigFloat(limit), RoundUp)
+    end
+end
+
 @testset "Absolute actuator limits and optimality" begin
     G = ComplexF64[1 1; 0 1]
     setup = EFCSpecification(G, [1., 1.]; lower=[0., -3.], upper=[1.5, 3.])
@@ -171,6 +226,23 @@ end
     alias_result = allocate_result(plan)
     @test_throws ArgumentError process!(alias_result, plan,
         EFCInputs(fields; applied_command=alias_result.command))
+end
+
+@testset "EFC destinations cannot overwrite the prepared model" begin
+    response = fill(ComplexF64(2), 1, 1)
+    for bounds in ((;), (; lower=[-1.], upper=[1.]))
+        plan = prepare(ElectricFieldConjugation(), EFCSpecification(response, [1.]; bounds...))
+        inputs = EFCInputs(ComplexF64[-1]; applied_command=[0.])
+        out = allocate_result(plan)
+        out.increment = plan.square_root_weights
+        @test_throws ArgumentError process!(out, plan, inputs)
+        out.increment = isempty(bounds) ? plan.solver.singular_values : plan.solver.lower
+        @test_throws ArgumentError process!(out, plan, inputs)
+        work = allocate_workspace(plan)
+        aliased = typeof(work)(work.field, vec(plan.design), work.spectral, work.command_error)
+        @test_throws ArgumentError process!(allocate_result(plan), aliased, plan, inputs)
+        @test only(process(plan, inputs).command) ≈ 0.5
+    end
 end
 
 function _matrix(rows)
