@@ -32,7 +32,7 @@ use amplitudes `±a` and `±a/2`, respectively.
 
 The full-poke matrix determines the fit and recovery. The derivative error
 is `norm(full_poke - half_poke) / max(norm(half_poke), eps(T))` for the
-shared floating-point type `T`. Both matrices are borrowed read-only and
+prepared precision `T`. Both matrices are borrowed read-only and
 must be finite, including columns outside the fitted set.
 """
 struct ModalReconstructorInputs{T<:AbstractFloat,F<:AbstractMatrix{T},H<:AbstractMatrix{T}}
@@ -50,6 +50,30 @@ struct ModalReconstructorInputs{T<:AbstractFloat,F<:AbstractMatrix{T},H<:Abstrac
         return new{T,typeof(full_poke),typeof(half_poke)}(full_poke, half_poke)
     end
 end
+
+"""
+    ModalReconstructorProduct{T}
+
+Modal inverse and diagnostics in the plan's precision. The reconstructor maps
+measurements to modes, with unowned rows zeroed. The retained rank describes
+the fitted inverse before row selection. The named tuple preserves field
+access and destructuring. Use `reconstructor`, `singular_values` and
+`effective_rank` for generic inverse consumers.
+"""
+const ModalReconstructorProduct{T} = @NamedTuple{
+    reconstructor::Matrix{T},
+    selection::Matrix{T},
+    recovery::Matrix{T},
+    recovery_error::T,
+    derivative_error::T,
+    cross_talk::T,
+    retained_rank::Int,
+    singular_values::Vector{T},
+}
+
+reconstructor(product::ModalReconstructorProduct) = product.reconstructor
+singular_values(product::ModalReconstructorProduct) = product.singular_values
+effective_rank(product::ModalReconstructorProduct) = product.retained_rank
 
 struct ModalReconstructorPlan{P,R} <: AbstractCalibrationPlan
     inverse::P
@@ -94,14 +118,12 @@ function process(
 end
 
 function process(
-    plan::ModalReconstructorPlan,
-    inputs::ModalReconstructorInputs{T},
+    plan::ModalReconstructorPlan{<:SVDReconstructorPlan{T}},
+    inputs::ModalReconstructorInputs,
 ) where {T}
-    (; full_poke, half_poke) = inputs
-    size(full_poke) == size(half_poke) == (plan.measurements, plan.modes) ||
-        throw(DimensionMismatch("full- and half-poke matrices must match the modal plan"))
-    all(isfinite, full_poke) && all(isfinite, half_poke) ||
-        throw(ArgumentError("full- and half-poke matrices must be finite"))
+    shape = (plan.measurements, plan.modes)
+    full_poke = _validated_matrix(T, inputs.full_poke, shape, "full_poke")
+    half_poke = _validated_matrix(T, inputs.half_poke, shape, "half_poke")
     inverse = process(plan.inverse, SVDReconstructorInputs(full_poke[:, plan.fitted]))
     matrix = zeros(T, plan.modes, plan.measurements)
     matrix[plan.fitted, :] .= reconstructor(inverse)
@@ -112,17 +134,18 @@ function process(
     end
     recovery = matrix * full_poke
     indices = plan.recovery_modes
+    normalization = sqrt(T(length(plan.owned)))
     recovery_error = norm(recovery[indices, indices] - selection[indices, indices]) /
-        sqrt(length(plan.owned))
+        normalization
     derivative_error = norm(full_poke - half_poke) / max(norm(half_poke), eps(T))
-    cross_talk = isempty(plan.unowned) ? 0.0 :
-        norm(recovery[plan.owned, plan.unowned]) / sqrt(length(plan.owned))
+    cross_talk = isempty(plan.unowned) ? zero(T) :
+        norm(recovery[plan.owned, plan.unowned]) / normalization
     all(isfinite, recovery) && all(isfinite, (recovery_error, derivative_error, cross_talk)) ||
         throw(ArgumentError("modal reconstruction produced nonfinite diagnostics"))
-    return (;
-        reconstructor=matrix, selection, recovery, recovery_error, derivative_error, cross_talk,
-        retained_rank=effective_rank(inverse), singular_values=singular_values(inverse),
-    )
+    return ModalReconstructorProduct{T}((
+        matrix, selection, recovery, recovery_error, derivative_error, cross_talk,
+        effective_rank(inverse), singular_values(inverse),
+    ))
 end
 
 """
@@ -131,7 +154,9 @@ end
 Subtract owned-mode command components from unowned probe columns to null
 their measured response. Use a full-row-rank TSVD of the owned response and
 normalize every resulting command column by its maximum absolute value.
-Use `process(plan, (commands, interaction))`. This calculation has no in-place form.
+Use `process(plan, (commands, interaction))`. Commands and responses must be
+finite in the specification's precision, which also determines the result
+precision. This calculation has no in-place form.
 """
 struct MeasurementNulling{O,T<:AbstractFloat} <: AbstractCalibrationMethod
     owned_modes::O
@@ -162,15 +187,16 @@ function prepare(method::MeasurementNulling, spec::ReconstructorSpecification{T}
 end
 
 function process(
-    plan::MeasurementNullingPlan,
-    (commands, interaction)::Tuple{AbstractMatrix,AbstractMatrix{T}},
-) where {T<:AbstractFloat}
+    plan::MeasurementNullingPlan{<:SVDReconstructorPlan{T}},
+    (commands, interaction)::Tuple{AbstractMatrix,AbstractMatrix{<:AbstractFloat}},
+) where {T}
     size(commands, 2) == plan.modes &&
         size(interaction) == (plan.measurements, plan.modes) ||
         throw(DimensionMismatch("command columns and response must match the nulling plan"))
-    projection = Matrix{T}(commands)
-    owned_response = interaction[:, plan.owned]
-    unowned_response = interaction[:, plan.unowned]
+    projection = _validated_matrix(T, commands, size(commands), "commands")
+    response = _validated_matrix(T, interaction, size(interaction), "interaction")
+    owned_response = response[:, plan.owned]
+    unowned_response = response[:, plan.unowned]
     inverse = process(plan.inverse, SVDReconstructorInputs(owned_response))
     rank = effective_rank(inverse)
     rank == plan.measurements ||
@@ -184,7 +210,7 @@ function process(
     residual = norm(unowned_response - owned_response * coefficients)
     response_norm = norm(unowned_response)
     relative_null_residual =
-        iszero(response_norm) ? (iszero(residual) ? 0.0 : Inf) : residual / response_norm
+        iszero(response_norm) ? (iszero(residual) ? zero(T) : T(Inf)) : residual / response_norm
     return (;
         projection, coefficients, scales, relative_null_residual,
         owned_response, unowned_response,

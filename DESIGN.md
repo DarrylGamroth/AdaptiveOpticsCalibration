@@ -396,6 +396,19 @@ File formats and artifact identifiers remain outside the numerical product.
 The SRT wraps an accepted product with provenance, versioning, persistence, and
 activation metadata.
 
+Raw matrix destinations have no place to store a status. For push–pull and
+DO-CRIME, the three-argument form returns the outcome. The DO-CRIME
+four-argument form reports staging and numerical failures directly and
+retains the publication status in its caller-owned workspace. The SVD
+input constructor accepts only valid products when binding a structured
+or DO-CRIME estimate. It borrows the validated matrix through processing.
+
+Modal inverse products preserve named-tuple destructuring and expose the
+same inverse, singular-value and effective-rank accessors as SVD products.
+All fitted and diagnostic arrays use the precision in the specification.
+An excluded coordinate can still contribute to recovery or cross-talk,
+so finite-value validation covers the complete measurement.
+
 ## Resource claims
 
 The interface does not promise hard real-time behavior or universal zero

@@ -7,6 +7,8 @@ exposure-associated samples and chooses when to freeze a covariance window.
 """
 module DOCRIME
 
+import ..Reconstructors: SVDReconstructorInputs
+
 import ..AdaptiveOpticsCalibration:
     AbstractCalibrationMethod,
     AbstractCalibrationPlan,

@@ -1,14 +1,15 @@
 """
     Reconstructors
 
-Noise-weighted linear reconstructor preparation for adaptive-optics
-calibration. The module distinguishes a command-prior covariance from a
+Compact SVD, modal reconstruction, measurement nulling and noise-weighted
+linear reconstruction. The module distinguishes a command-prior covariance from a
 corrector stroke metric because they are inverse parameterizations with
 different scientific meanings.
 """
 module Reconstructors
 
 using LinearAlgebra
+import ..InteractionMatrices
 
 import ..AdaptiveOpticsCalibration:
     AbstractCalibrationMethod,
@@ -27,7 +28,8 @@ include("weighted.jl")
 include("svd_inverse.jl")
 include("modal.jl")
 
-export ModalReconstructor, ModalReconstructorInputs, MeasurementNulling
+export ModalReconstructor, ModalReconstructorInputs, ModalReconstructorProduct
+export MeasurementNulling
 
 export ReconstructorSpecification
 export MAPReconstructor, MAPReconstructorInputs
