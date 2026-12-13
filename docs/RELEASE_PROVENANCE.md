@@ -19,8 +19,8 @@ value. See the [migration guide](../MIGRATION.md#upgrading-to-0180) before
 updating a caller that checks for `nothing`. The four-argument interface
 and typed product retain their return conventions.
 
-The package UUID, runtime dependencies, Julia compatibility and MIT license
-are unchanged.
+This release requires Julia and LinearAlgebra 1.13 or later in the 1.x
+series. The package UUID and MIT license are unchanged.
 
 ## v0.17.8
 

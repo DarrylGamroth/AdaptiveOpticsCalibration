@@ -27,6 +27,9 @@ commands and supplies the optical reference for each measured path.
 
 ## Upgrading to 0.18.0
 
+Upgrade to Julia 1.13 before adopting this release. Projects that still
+require Julia 1.12 can continue to use AdaptiveOpticsCalibration 0.17.8.
+
 For a bare DO-CRIME output matrix, replace the check
 `process!(matrix, plan, sums) === nothing` with
 `process!(matrix, plan, sums) === DOCRIME.Valid`. Call the method once per

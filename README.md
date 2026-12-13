@@ -9,6 +9,9 @@
 
 ## Installation
 
+AdaptiveOpticsCalibration 0.18 requires Julia 1.13 or later in the 1.x series.
+On Julia 1.12, use [v0.17.8](https://github.com/DarrylGamroth/AdaptiveOpticsCalibration/releases/tag/v0.17.8).
+
 Add the public release directly from Julia's package manager.
 
 ```julia
