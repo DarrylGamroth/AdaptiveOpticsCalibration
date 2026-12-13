@@ -31,6 +31,11 @@ jobs:
         env:
           COVERAGE: ${{ matrix.julia == '1.13' }}
         run: julia --startup-file=no --project=. -e 'using Pkg; Pkg.test(; coverage=parse(Bool, ENV["COVERAGE"]))'
+      - name: Build the manual and run its examples
+        if: matrix.julia == '1.13'
+        run: |
+          julia --startup-file=no --project=docs -e 'using Pkg; Pkg.instantiate()'
+          julia --startup-file=no --project=docs docs/make.jl
       - name: Collect source and extension line coverage
         if: matrix.julia == '1.13'
         uses: julia-actions/julia-processcoverage@v1

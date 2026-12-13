@@ -1,3 +1,8 @@
+module ShackHartmannTests
+
+using Test
+using AdaptiveOpticsCalibration
+import AdaptiveOpticsCalibration: allocate_result, allocate_workspace
 using AdaptiveOpticsCalibration.ShackHartmann
 
 @testset "Active subaperture peak-median threshold" begin
@@ -139,4 +144,6 @@ end
     centroid(pixels) = (sum(pixels .* transpose(x)) / sum(pixels), sum(pixels .* y) / sum(pixels))
     @test collect(centroid(held_out_spot)) ≈ [4.0, -2.0] atol=5e-5 rtol=0
     @test collect(centroid(weighted)) ≈ [2.0, -1.0] atol=1e-10 rtol=0
+end
+
 end

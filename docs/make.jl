@@ -1,0 +1,24 @@
+using AdaptiveOpticsCalibration
+using Documenter: Documenter, makedocs
+
+makedocs(;
+    sitename="AdaptiveOpticsCalibration.jl",
+    modules=[AdaptiveOpticsCalibration],
+    checkdocs=:public,
+    remotes=nothing,
+    format=Documenter.HTML(;
+        prettyurls=false,
+        edit_link="main",
+        repolink="https://github.com/DarrylGamroth/AdaptiveOpticsCalibration",
+    ),
+    pages=[
+        "Getting started" => "index.md",
+        "Extending LiFT" => "forward_models.md",
+        "Public API" => [
+            "api.md",
+            "reconstruction.md",
+            "estimation.md",
+            "observations.md",
+        ],
+    ],
+)

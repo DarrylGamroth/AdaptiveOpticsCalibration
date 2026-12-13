@@ -3,6 +3,8 @@
 [![CI](https://github.com/DarrylGamroth/AdaptiveOpticsCalibration/actions/workflows/ci.yml/badge.svg)](https://github.com/DarrylGamroth/AdaptiveOpticsCalibration/actions/workflows/ci.yml)
 [![codecov](https://codecov.io/gh/DarrylGamroth/AdaptiveOpticsCalibration/branch/main/graph/badge.svg)](https://codecov.io/gh/DarrylGamroth/AdaptiveOpticsCalibration)
 
+[Calibration tutorial](docs/src/index.md) · [Extending LiFT](docs/src/forward_models.md)
+
 [Algorithm references](docs/REFERENCES.md) · [Release provenance](docs/RELEASE_PROVENANCE.md)
 
 ## Installation
@@ -26,6 +28,20 @@ calibration workers, commissioning workflows, and bounded RTC adapters.
 
 The [soft-real-time calibration guide](docs/SOFT_REALTIME_CALIBRATION.md)
 lists the CPU methods, instrument worker entry points, and replay evidence.
+
+## Documentation
+
+Build the manual and execute its examples from the repository root.
+
+```sh
+julia --startup-file=no --project=docs -e 'using Pkg; Pkg.instantiate()'
+julia --startup-file=no --project=docs docs/make.jl
+```
+
+Open `docs/build/index.html` locally. The reference is generated from public
+docstrings. The examples use the checkout, so new API features can precede
+a registered release. Use qualified domain names when combining AOC with
+AdaptiveOpticsSim, particularly `AOC.Tomography` and `AOS.Tomography`.
 
 ## Interface
 

@@ -8,7 +8,7 @@ or apply a reconstructor to per-frame measurements.
 """
 module Tomography
 
-using LinearAlgebra
+using LinearAlgebra: Hermitian, cholesky, issuccess, lu, norm
 using SpecialFunctions: besselk, gamma
 
 import ..AdaptiveOpticsCalibration:

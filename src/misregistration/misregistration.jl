@@ -7,7 +7,7 @@ ordered offsets as physical registrations.
 """
 module Misregistration
 
-using LinearAlgebra
+using LinearAlgebra: mul!
 
 import ..AdaptiveOpticsCalibration:
     AbstractCalibrationMethod,

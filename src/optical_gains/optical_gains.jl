@@ -7,8 +7,8 @@ of optical-gain corrections.
 """
 module OpticalGains
 
-using FFTW
-using LinearAlgebra
+import FFTW
+using LinearAlgebra: Diagonal, mul!, svd
 
 import ..AdaptiveOpticsCalibration:
     AbstractCalibrationMethod,
@@ -22,6 +22,8 @@ import ..AdaptiveOpticsCalibration:
     process!
 
 include("gain_sensing.jl")
+include("fourier.jl")
+include("storage.jl")
 include("modal_dither_response.jl")
 include("bounded_update.jl")
 

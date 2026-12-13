@@ -20,6 +20,9 @@ import ..AdaptiveOpticsCalibration:
     prepare,
     process!
 
+include("solve_types.jl")
+include("storage.jl")
+include("conditioning.jl")
 include("interaction_matrix.jl")
 include("covariance.jl")
 
