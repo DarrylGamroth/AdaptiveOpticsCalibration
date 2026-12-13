@@ -154,6 +154,20 @@ end
     @test fixed_result.command ≈ [1., .8]
     @test fixed_result.saturated == [true, false]
 
+    # A fixed or newly saturated high-sensitivity actuator must not conceal
+    # the KKT residual on the moderately coupled free actuators.
+    coupled = ComplexF64[1e12 0 0; 0 1 .9; 0 0 .1]
+    for lower in (0., -5e-13)
+        scaling_plan = prepare(ElectricFieldConjugation(), EFCSpecification(coupled, ones(3);
+            lower=[lower, -Inf, -Inf], upper=[0., Inf, Inf]))
+        result = process(scaling_plan,
+            EFCInputs(ones(ComplexF64, 3); applied_command=zeros(3)))
+        @test result.converged
+        @test result.increment[1] == lower
+        @test result.increment[2:3] ≈ [8., -10.] atol=3e-6
+        @test result.kkt_residual < 2e-8
+    end
+
     alias_result = allocate_result(plan)
     @test_throws ArgumentError process!(alias_result, plan,
         EFCInputs(fields; applied_command=alias_result.command))

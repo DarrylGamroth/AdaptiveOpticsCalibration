@@ -52,8 +52,13 @@ I₊ − I₋ − (|p₊|² − |p₋|²) = 2 Re(conj(E) (p₊ − p₋))
 The incoherent intensity cancels when it is constant over each pair. Use
 calibrated rates or integrated measurements with identical physical scaling.
 For independently noisy signs, the variance of the difference is the sum of
-their variances in those same units. Exclude saturated and incomplete pairs
-with the validity mask. The supplied field offsets must use actual applied
+their variances in those same units. Weighted fits assume independent probe
+differences. Exclude saturated and incomplete pairs with the validity mask.
+The optional signed background product is the plug-in difference
+I₀ − |Ê|². With unbiased field and unprobed intensity estimates, its expected
+bias is −tr(Cov(Ê)) conditional on the probe model. If the input difference
+variances are known, add the estimated covariance trace to remove this bias
+under the stated noise model. The supplied field offsets must use actual applied
 commands and a consistent field phase convention. A rank-deficient or weak
 fit leaves both quadratures unresolved. The estimate requires a stationary
 underlying field and a probe-field model valid over the applied strokes.

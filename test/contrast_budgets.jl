@@ -116,6 +116,24 @@ end
         FieldStatisticsInputs(base, response, [variance]; weights=zeros(2)))
 end
 
+@testset "Finite contrast terms with small spatial weights" begin
+    reference = ComplexF32[1e20, 1]
+    response = reshape(copy(reference), 2, 1)
+    hessian = reshape(ComplexF32[.4e20, .6], 2, 1, 1)
+    plan = prepare(ContrastSensitivity(; include_optical_curvature=true),
+        ContrastSpecification(2, 1; precision=Float32))
+    for weights in (Float32[0, 1], Float32[1e-30, 1])
+        contrast = process(plan, ContrastSensitivityInputs(reference, response, weights; hessian))
+        expected = sum(Float64.(weights) .* abs2.(ComplexF64.(reference)))
+        optical = sum(Float64.(weights) .* real.(
+            conj.(ComplexF64.(reference)) .* vec(ComplexF64.(hessian))))
+        @test contrast.reference_contrast ≈ expected rtol=2e-6
+        @test only(contrast.linear_term) ≈ 2expected rtol=2e-6
+        @test only(contrast.pastis_matrix) ≈ expected rtol=2e-6
+        @test only(contrast.quadratic_matrix) ≈ expected + optical rtol=2e-6
+    end
+end
+
 @testset "Independent contrast allocation" begin
     plan = prepare(ModeToleranceAllocation(), ModeToleranceSpecification(3))
     result = process(plan, ModeToleranceInputs([4e12, 1e12, 0.], [.2, .75, .05], 1e-6))

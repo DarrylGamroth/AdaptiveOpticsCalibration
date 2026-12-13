@@ -7,9 +7,11 @@ over **real** command increments, with `regularization` multiplying the
 weighted squared command stroke. The unbounded solve uses an SVD of the
 weighted real system with a default relative singular-value cutoff of
 `max(size(system)...) * eps(T)`. The bounded solve uses cyclic exact
-coordinate minimization and checks the infinity norm of the box KKT
-residual. Its default relative tolerance is `sqrt(eps(T))`, scaled by the
-initial gradient infinity norm, plus `kkt_atol`. A sweep limit produces a
+coordinate minimization. It first applies `kkt_atol` to each raw feasible
+gradient and then scales the remaining violation by the square root of that
+coordinate's objective curvature. The infinity norm of the scaled violation
+must be within `kkt_rtol` times the scaled initial feasible gradient norm.
+The default relative tolerance is `sqrt(eps(T))`. A sweep limit produces a
 feasible candidate with `converged=false`. The caller owns loop gain,
 model refresh, acceptance, and command adoption.
 """
@@ -327,19 +329,30 @@ function _efc_gradient(plan::EFCPlan{T}, residual, increment, column) where {T}
     return value
 end
 
-function _efc_kkt(output, plan::EFCPlan{T}, residual, inputs, solver) where {T}
-    violation = zero(T)
+_efc_kkt_scale(solver::_EFCBounds, column, ::Type{T}) where {T} =
+    sqrt(solver.curvature[column])
+_efc_kkt_scale(::_EFCUnbounded, column, ::Type{T}) where {T} = one(T)
+
+function _efc_kkt(output, plan::EFCPlan{T}, residual, inputs, solver, atol) where {T}
+    violation = scaled_violation = zero(T)
     for column in eachindex(output.increment)
         value = output.increment[column]
         gradient = _efc_gradient(plan, residual, value, column)
         lower, upper = _relative_bounds(solver, inputs, column, T)
-        # For a fixed actuator both one-sided bounds hold independently.
-        descend = value < upper ? max(zero(T), -gradient) : zero(T)
-        ascend = value > lower ? max(zero(T), gradient) : zero(T)
-        violation = max(violation, descend, ascend)
+        decrease = value > lower ? max(zero(T), gradient) : zero(T)
+        increase = value < upper ? max(zero(T), -gradient) : zero(T)
+        projected = max(decrease, increase)
+        violation = max(violation, projected)
+        excess = max(zero(T), projected - atol)
+        if !iszero(excess)
+            scaled_violation = max(scaled_violation, excess / _efc_kkt_scale(solver, column, T))
+        end
     end
-    return violation
+    return violation, scaled_violation
 end
+
+_efc_kkt_satisfied(::_EFCUnbounded, value, cutoff) = true
+_efc_kkt_satisfied(::_EFCBounds, value, cutoff) = isfinite(cutoff) && value <= cutoff
 
 function _relative_bounds(solver::_EFCBounds, inputs, column, ::Type{T}) where {T}
     base = _efc_command(inputs.applied_command, column, T)
@@ -360,11 +373,10 @@ end
 function _efc_solve!(output, workspace, plan, inputs, solver::_EFCBounds{T}) where {T}
     fill!(output.increment, zero(T))
     residual = copyto!(workspace.residual, workspace.field)
-    initial = zero(T)
-    for column in eachindex(output.increment)
-        initial = max(initial, abs(_efc_gradient(plan, residual, zero(T), column)))
-    end
-    cutoff = plan.kkt_atol + plan.kkt_rtol * initial
+    # A fixed actuator has no feasible gradient. Curvature scaling also
+    # prevents a high-sensitivity actuator from masking a free-axis violation.
+    _, initial = _efc_kkt(output, plan, residual, inputs, solver, zero(T))
+    cutoff = plan.kkt_rtol * initial
     for sweep in 1:plan.max_sweeps
         for column in eachindex(output.increment)
             curvature = solver.curvature[column]
@@ -383,7 +395,8 @@ function _efc_solve!(output, workspace, plan, inputs, solver::_EFCBounds{T}) whe
         # Rebuild the residual before testing convergence to avoid accumulated
         # update roundoff deciding the final KKT check.
         _efc_residual!(workspace, plan, output.increment)
-        _efc_kkt(output, plan, residual, inputs, solver) <= cutoff && return sweep, cutoff
+        _, scaled = _efc_kkt(output, plan, residual, inputs, solver, plan.kkt_atol)
+        _efc_kkt_satisfied(solver, scaled, cutoff) && return sweep, cutoff
     end
     return plan.max_sweeps, cutoff
 end
@@ -423,10 +436,12 @@ function process!(
     output.predicted_intensity = sum(abs2, residual)
     output.stroke_rms = norm(output.increment) / sqrt(T(length(output.increment)))
     output.maximum_stroke = maximum(abs, output.increment)
-    output.kkt_residual = _efc_kkt(output, plan, residual, inputs, plan.solver)
+    output.kkt_residual, scaled = _efc_kkt(
+        output, plan, residual, inputs, plan.solver, plan.kkt_atol,
+    )
     output.sweeps = sweeps
-    output.converged = representable && all(isfinite, (output.initial_intensity, output.predicted_intensity,
-        output.stroke_rms, output.maximum_stroke, output.kkt_residual)) &&
-        output.kkt_residual <= cutoff
+    output.converged = representable && all(isfinite, (output.initial_intensity,
+        output.predicted_intensity, output.stroke_rms, output.maximum_stroke, output.kkt_residual)) &&
+        _efc_kkt_satisfied(plan.solver, scaled, cutoff)
     return output
 end

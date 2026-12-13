@@ -55,6 +55,7 @@ realized signed commands and an aligned optical model, or measure them by
 independent calibration. Asymmetric probes are supported. The optional positive
 `variance` is per intensity difference in squared intensity units. For
 independent exposures it is the sum of their variances after rate conversion.
+The fit treats differences from distinct pairs as independent.
 The boolean `valid` mask excludes incomplete or saturated pairs, including
 arbitrary values at excluded positions. `unprobed_intensity` is an optional
 sample vector for estimating the signed incoherent intensity by subtraction.
@@ -111,7 +112,12 @@ in descending order, in a 2 × sample array. `residual` is the norm of the
 weighted intensity residual. With supplied difference variance, the 3 × sample
 `covariance` rows are Var(Re(E)), Cov(Re(E), Im(E)), and Var(Im(E)).
 Without variance, all three are NaN. The optional incoherent intensity
-estimate is signed. Missing unprobed measurements yield NaN.
+estimate is the signed plug-in difference `I₀ - abs2(estimated_field)`.
+For an unbiased field fit and unprobed intensity, its expected bias is minus
+the trace of the two-quadrature field covariance, conditional on the supplied
+probe model. If the difference variance is known, add the first and third
+covariance entries at that sample to remove this bias under the noise model.
+Missing unprobed measurements yield NaN.
 """
 struct PairwiseProbeProduct{T}
     field::Vector{Complex{T}}

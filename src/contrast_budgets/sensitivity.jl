@@ -99,9 +99,10 @@ function _intensity_quadratic!(destination::Matrix{T}, pastis, input) where {T}
     for column in axes(pastis, 2), row in 1:column
         value = pastis[row, column]
         for sample in eachindex(input.weights)
-            ref = Complex{T}(input.reference[sample])
-            curvature = Complex{T}(input.hessian[sample, row, column])
-            value = muladd(real(conj(ref) * curvature), T(input.weights[sample]), value)
+            sqrt_weight = sqrt(T(input.weights[sample]))
+            ref = sqrt_weight * Complex{T}(input.reference[sample])
+            curvature = sqrt_weight * Complex{T}(input.hessian[sample, row, column])
+            value += real(conj(ref) * curvature)
         end
         destination[row, column] = destination[column, row] = value
     end
@@ -118,17 +119,17 @@ function process!(
     fill!(output.linear_term, zero(T))
     output.reference_contrast = zero(T)
     for sample in 1:n
-        weight = T(input.weights[sample])
-        reference = Complex{T}(input.reference[sample])
-        output.reference_contrast = muladd(abs2(reference), weight, output.reference_contrast)
-        sqrt_weight = sqrt(weight)
+        # Apply quadrature to each amplitude before forming any square or
+        # product. A finite weighted term can have an unrepresentable
+        # unweighted intensity, even when the weight is exactly zero.
+        sqrt_weight = sqrt(T(input.weights[sample]))
+        reference = sqrt_weight * Complex{T}(input.reference[sample])
+        output.reference_contrast += abs2(reference)
         for mode in 1:m
-            response = Complex{T}(input.response[sample, mode])
-            derivative = sqrt_weight * response
+            derivative = sqrt_weight * Complex{T}(input.response[sample, mode])
             workspace[sample, mode] = real(derivative)
             workspace[sample + n, mode] = imag(derivative)
-            slope = 2 * real(conj(reference) * response)
-            output.linear_term[mode] = muladd(slope, weight, output.linear_term[mode])
+            output.linear_term[mode] += 2 * real(conj(reference) * derivative)
         end
     end
     mul!(output.pastis_matrix, transpose(workspace), workspace)
