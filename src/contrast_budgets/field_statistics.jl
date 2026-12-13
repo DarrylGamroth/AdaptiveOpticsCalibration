@@ -93,37 +93,58 @@ function allocate_workspace(plan::FieldStatisticsPlan{T,F}) where {T,F}
     return F ? zeros(Complex{T}, n, m) : nothing
 end
 
+function _modal_deviation(variance, ::Type{T}) where {T}
+    isfinite(variance) && variance >= 0 ||
+        throw(ArgumentError("modal variances must be finite and nonnegative"))
+    σ = T(sqrt(Float64(variance)))
+    isfinite(σ) && (iszero(variance) || σ > 0) ||
+        throw(ArgumentError("modal standard deviation exceeds working precision"))
+    return σ
+end
+
 function _covariance_root(covariance::AbstractVector, ::Type{T}, modes) where {T}
     length(covariance) == modes || throw(DimensionMismatch("modal variance length"))
-    root = Vector{T}(covariance)
-    all(value -> isfinite(value) && value >= 0, root) ||
-        throw(ArgumentError("modal variances must be finite and nonnegative"))
-    root .= sqrt.(root)
-    return root
+    return [_modal_deviation(covariance[i], T) for i in 1:modes]
 end
 
 function _covariance_root(covariance::AbstractMatrix, ::Type{T}, modes) where {T}
     size(covariance) == (modes, modes) || throw(DimensionMismatch("modal covariance extent"))
-    normalized = Matrix{T}(covariance)
-    all(isfinite, normalized) || throw(ArgumentError("modal covariance must be finite"))
-    scale = maximum(abs, normalized)
-    iszero(scale) && return normalized
-    normalized ./= scale
+    # Factor C = D R D in correlation units. A single scale for C can bury
+    # a weak mode below eigensolver roundoff even when G amplifies it.
+    σ = [_modal_deviation(covariance[i, i], T) for i in 1:modes]
+    correlation = Matrix{T}(undef, modes, modes)
     rounding = 16 * eps(T)
-    for column in axes(normalized, 2), row in 1:(column - 1)
-        left, right = normalized[row, column], normalized[column, row]
-        abs(left - right) <= rounding || throw(ArgumentError("modal covariance must be symmetric"))
-        normalized[row, column] = normalized[column, row] = (left + right) / 2
+    for j in 1:modes
+        correlation[j, j] = iszero(σ[j]) ? zero(T) : one(T)
+        for i in 1:(j - 1)
+            a, b = covariance[i, j], covariance[j, i]
+            lo, hi = minmax(σ[i], σ[j])
+            if iszero(lo)
+                iszero(a) && iszero(b) ||
+                    throw(ArgumentError("a zero-variance mode must have zero covariance"))
+                correlation[i, j] = zero(T)
+                continue
+            end
+            # Divide by the smaller deviation first to keep valid ratios in range.
+            left, right = T(a / lo / hi), T(b / lo / hi)
+            max(abs(left), abs(right)) <= 1 + rounding ||
+                throw(ArgumentError("invalid modal correlation"))
+            abs(left - right) <= rounding ||
+                throw(ArgumentError("modal covariance must be symmetric"))
+            correlation[i, j] = (left + right) / 2
+        end
     end
-    decomposition = eigen!(Symmetric(normalized))
+    decomposition = eigen!(Symmetric(correlation, :U))
     # Allow negative eigenvalues no larger than the eigensolver's roundoff scale.
     spectral_rounding = rounding * maximum(abs, decomposition.values)
     first(decomposition.values) >= -spectral_rounding ||
         throw(ArgumentError("modal covariance must be positive semidefinite"))
     vectors = decomposition.vectors
     for mode in axes(vectors, 2)
-        magnitude = sqrt(max(zero(T), decomposition.values[mode])) * sqrt(scale)
-        view(vectors, :, mode) .*= magnitude
+        magnitude = sqrt(max(zero(T), decomposition.values[mode]))
+        for row in axes(vectors, 1)
+            vectors[row, mode] = σ[row] * (vectors[row, mode] * magnitude)
+        end
     end
     return vectors
 end

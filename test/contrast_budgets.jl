@@ -84,6 +84,34 @@ using TOML: parsefile
 end
 
 
+@testset "Modal covariance is independent of coefficient units" begin
+    for T in (Float32, Float64)
+        plan = prepare(ModalFieldStatistics(; full_covariance=true),
+            ContrastSpecification(3, 3; precision=T))
+        reference = zeros(Complex{T}, 3)
+        # C = D R D and G = D⁻¹, so the field covariance must be R.
+        correlation = T[1 .5 .5; .5 1 .5; .5 .5 1]
+        scales = Diagonal(T[1, 1e-9, 1])
+        response = complex.(inv(scales))
+        covariance = scales * correlation * scales
+        result = process(plan, FieldStatisticsInputs(reference, response, covariance))
+        @test result.field_variance ≈ ones(T, 3) rtol=32eps(T)
+        @test result.field_covariance ≈ correlation rtol=32eps(T)
+
+        # A mode with zero variance cannot covary with another mode.
+        covariance[2, :] .= 0
+        covariance[:, 2] .= 0
+        result = process(plan, FieldStatisticsInputs(reference, response, covariance))
+        @test result.field_variance ≈ T[1, 0, 1] rtol=32eps(T)
+        for (variance, cross) in ((0, 1e-10), (-1e-18, 0), (1e-18, 2e-9))
+            covariance[2, 2] = variance
+            covariance[1, 2] = covariance[2, 1] = cross
+            @test_throws ArgumentError process(plan,
+                FieldStatisticsInputs(reference, response, covariance))
+        end
+    end
+end
+
 @testset "Nonzero reference optical curvature" begin
     # Two-beam interferometer with a Gaussian phase on one beam only.
     sqrt2 = sqrt(2)

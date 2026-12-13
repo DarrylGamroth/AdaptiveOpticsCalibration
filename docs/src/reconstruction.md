@@ -42,6 +42,11 @@ field covariance is GCGᴴ. The expected sample intensity is
 E[Iₛ] = |E₀ₛ + (Gμ)ₛ|² + (G C Gᴴ)ₛₛ
 ```
 
+For dense C the solver factors the correlation matrix and restores each
+modal standard deviation before applying G. This keeps the eigenvalue
+tolerance independent of coefficient units. A zero-variance mode must have
+zero covariance with every other mode.
+
 With real diagonal weights W the PASTIS matrix M = Re(GᴴWG) is positive
 semidefinite. The scalar weighted mean is
 
