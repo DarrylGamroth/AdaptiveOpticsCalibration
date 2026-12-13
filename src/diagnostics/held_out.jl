@@ -5,8 +5,9 @@
 Evaluate recovery of a finite, nonzero held-out command in modal order.
 Prepare with the number of modes and process a tuple of branch reconstructor
 matrices, corresponding measurement residuals, and the commanded coefficients.
-The estimate accumulates the branch corrections in their supplied order in the
-reconstructor element type. The error is relative to the commanded norm.
+Each branch uses the common promoted floating-point type of all matrices and
+residuals, including for multiplication. Branches accumulate in supplied order.
+Inputs and estimates must be finite. The error is relative to the commanded norm.
 Use `process(plan, (reconstructors, residuals, command))` to obtain a new
 product. This calculation has no in-place form.
 """
@@ -33,13 +34,21 @@ function process(
     magnitude = norm(command)
     isfinite(magnitude) && magnitude > 0 ||
         throw(ArgumentError("held-out mixture must have finite nonzero norm"))
-    estimate = zeros(eltype(first(reconstructors)), plan.modes)
+    T = promote_type(
+        map(float ∘ eltype, reconstructors)..., map(float ∘ eltype, residuals)...,
+    )
+    estimate = zeros(T, plan.modes)
     for (matrix, residual) in zip(reconstructors, residuals)
         size(matrix) == (plan.modes, length(residual)) ||
             throw(DimensionMismatch("branch reconstructor does not match its residual"))
-        estimate .+= matrix * residual
+        all(isfinite, matrix) && all(isfinite, residual) ||
+            throw(ArgumentError("held-out branch observations must be finite"))
+        estimate .+= convert(AbstractMatrix{T}, matrix) * convert(AbstractVector{T}, residual)
     end
-    return (; estimate, reconstruction_error=norm(estimate - command) / magnitude)
+    reconstruction_error = norm(estimate - command) / magnitude
+    isfinite(reconstruction_error) ||
+        throw(ArgumentError("held-out reconstruction produced a nonfinite error"))
+    return (; estimate, reconstruction_error)
 end
 
 """

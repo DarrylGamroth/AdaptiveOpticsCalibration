@@ -32,7 +32,8 @@ use amplitudes `±a` and `±a/2`, respectively.
 
 The full-poke matrix determines the fit and recovery. The derivative error
 is `norm(full_poke - half_poke) / max(norm(half_poke), eps(T))` for the
-shared floating-point type `T`. Both matrices are borrowed read-only.
+shared floating-point type `T`. Both matrices are borrowed read-only and
+must be finite, including columns outside the fitted set.
 """
 struct ModalReconstructorInputs{T<:AbstractFloat,F<:AbstractMatrix{T},H<:AbstractMatrix{T}}
     full_poke::F
@@ -99,6 +100,8 @@ function process(
     (; full_poke, half_poke) = inputs
     size(full_poke) == size(half_poke) == (plan.measurements, plan.modes) ||
         throw(DimensionMismatch("full- and half-poke matrices must match the modal plan"))
+    all(isfinite, full_poke) && all(isfinite, half_poke) ||
+        throw(ArgumentError("full- and half-poke matrices must be finite"))
     inverse = process(plan.inverse, SVDReconstructorInputs(full_poke[:, plan.fitted]))
     matrix = zeros(T, plan.modes, plan.measurements)
     matrix[plan.fitted, :] .= reconstructor(inverse)
@@ -114,6 +117,8 @@ function process(
     derivative_error = norm(full_poke - half_poke) / max(norm(half_poke), eps(T))
     cross_talk = isempty(plan.unowned) ? 0.0 :
         norm(recovery[plan.owned, plan.unowned]) / sqrt(length(plan.owned))
+    all(isfinite, recovery) && all(isfinite, (recovery_error, derivative_error, cross_talk)) ||
+        throw(ArgumentError("modal reconstruction produced nonfinite diagnostics"))
     return (;
         reconstructor=matrix, selection, recovery, recovery_error, derivative_error, cross_talk,
         retained_rank=effective_rank(inverse), singular_values=singular_values(inverse),

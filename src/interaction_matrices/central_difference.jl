@@ -3,7 +3,9 @@
     CentralDifference(amplitude)
 
 Select a central difference for one signed probe pair at `±amplitude`.
-The derivative has measurement units per command unit.
+The derivative has measurement units per command unit. Integer counts are
+subtracted exactly before floating-point division. Use a floating-point
+destination for `process!`.
 """
 struct CentralDifference{T<:AbstractFloat} <: AbstractCalibrationMethod
     amplitude::T
@@ -29,6 +31,12 @@ end
 allocate_result(plan::CentralDifferencePlan{T}) where {T} = Vector{T}(undef, plan.measurements)
 allocate_workspace(::CentralDifferencePlan) = nothing
 
+# Preserve small differences even at a large common integer bias.
+_difference(x, y) = x - y
+_difference(x::Integer, y::Integer) = big(x) - big(y)
+const DetectorInteger = Union{Bool, Int8, UInt8, Int16, UInt16, Int32, UInt32, Int64, UInt64}
+_difference(x::DetectorInteger, y::DetectorInteger) = Int128(x) - Int128(y)
+
 function process!(
     derivative::AbstractVector,
     ::Nothing,
@@ -37,6 +45,8 @@ function process!(
 )
     axes(derivative) == axes(positive) == axes(negative) == (Base.OneTo(plan.measurements),) ||
         throw(DimensionMismatch("probe responses must match the prepared measurement axis"))
-    derivative .= (positive .- negative) ./ plan.span
+    eltype(derivative) <: AbstractFloat ||
+        throw(ArgumentError("a signed derivative requires a floating-point destination"))
+    derivative .= _difference.(positive, negative) ./ plan.span
     return derivative
 end

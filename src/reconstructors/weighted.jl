@@ -311,10 +311,10 @@ end
     iszero(λ) && return iszero(σ) ? zero(T) : inv(σ)
     if σ >= λ
         ratio = λ / σ
-        return inv(σ * (one(T) + ratio * ratio))
+        return inv(one(T) + ratio * ratio) / σ
     end
     ratio = σ / λ
-    return ratio / (λ * (one(T) + ratio * ratio))
+    return (ratio / (one(T) + ratio * ratio)) / λ
 end
 
 function _relative_residual(reference, approximation, ::Type{T}) where {T}
