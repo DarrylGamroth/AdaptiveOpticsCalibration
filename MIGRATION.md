@@ -24,3 +24,22 @@ and quadratic fits to focal-plane modal scans. Existing reconstruction and
 calibration calls keep their interfaces. The caller associates exposures with
 commands and supplies the optical reference for each measured path.
 [Soft-real-time calibration guide](docs/SOFT_REALTIME_CALIBRATION.md)
+
+## Upgrading to 0.18.0
+
+For a bare DO-CRIME output matrix, replace the check
+`process!(matrix, plan, sums) === nothing` with
+`process!(matrix, plan, sums) === DOCRIME.Valid`. Call the method once per
+window. A valid zero response and an insufficient sample count can both
+produce a zero matrix. The returned status distinguishes them. A numerical
+failure leaves the previous matrix in place.
+
+With a caller-owned workspace, continue to check for `nothing` and then
+require `workspace.diagnostics.status === DOCRIME.Valid`. With a typed
+product, read `product.diagnostics.status`. The
+[calibration results guide](README.md#reading-calibration-results)
+covers all three forms.
+
+Modal reconstruction and measurement nulling now use the precision in the
+specification. Choose that precision explicitly if callers previously relied
+on wider input arrays to promote a result.

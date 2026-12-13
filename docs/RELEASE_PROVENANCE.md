@@ -6,6 +6,22 @@ package under the [MIT license](../LICENSE) and is the source for the active
 Julia registry entries. The separate private development repository retains
 the earlier integration history and historical release trees.
 
+## v0.18.0
+
+This release packages the implementation merged at `6382a79`. It fixes
+[signed probe differences and reconstruction arithmetic](https://github.com/DarrylGamroth/AdaptiveOpticsCalibration/pull/3),
+[checks calibration products and honors the prepared precision](https://github.com/DarrylGamroth/AdaptiveOpticsCalibration/pull/4),
+and adds [an executable manual](https://github.com/DarrylGamroth/AdaptiveOpticsCalibration/pull/5)
+with examples of reconstruction and LiFT.
+
+The three-argument DO-CRIME method for a bare matrix changes its return
+value. See the [migration guide](../MIGRATION.md#upgrading-to-0180) before
+updating a caller that checks for `nothing`. The four-argument interface
+and typed product retain their return conventions.
+
+The package UUID, runtime dependencies, Julia compatibility and MIT license
+are unchanged.
+
 ## v0.17.8
 
 This release packages the source and tests from
