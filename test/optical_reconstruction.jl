@@ -52,7 +52,7 @@ end
     @test result.recovery == result.reconstructor * D
     @test result.recovery_error ≈ 0 atol=eps(Float32)
     @test result.derivative_error == norm(D - half) / norm(half)
-    @test result.cross_talk == norm(result.recovery[1:2, 3:3]) / sqrt(2)
+    @test result.cross_talk == norm(result.recovery[1:2, 3:3]) / sqrt(2f0)
     @test result.retained_rank == 2
     @test process(plan, (D, zero(D))).derivative_error == norm(D) / eps(Float32)
     @test process(plan, (zero(D), zero(D))).retained_rank == 0

@@ -1,5 +1,12 @@
 # Ellerbroek (1994) supplies the AO covariance-weighted reconstruction context. See docs/REFERENCES.md.
-"""Dimensions and floating-point representation of a reconstructor result."""
+"""
+    ReconstructorSpecification(measurements, coordinates, T=Float64)
+
+Fix the measurement and command extents and calculation precision. SVD
+methods require a factorization backend for `Matrix{T}`. Use `Float32` or
+`Float64` with the standard host backend. An `AbstractFloat` subtype alone
+does not guarantee SVD support.
+"""
 struct ReconstructorSpecification{T<:AbstractFloat}
     measurement_count::Int
     corrector_coordinate_count::Int

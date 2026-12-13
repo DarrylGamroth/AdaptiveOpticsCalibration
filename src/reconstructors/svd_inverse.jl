@@ -53,9 +53,23 @@ function TikhonovInverse(
     return TikhonovInverse{T}(T(lambda), T(rtol), T(atol))
 end
 
-"""Unweighted interaction matrix in measurement-row, corrector-column order."""
+"""
+    SVDReconstructorInputs(matrix)
+    SVDReconstructorInputs(product)
+
+Bind a measurement-by-corrector interaction matrix for an unweighted inverse.
+A structured push–pull or DO-CRIME product must have valid status. The
+constructor borrows the matrix, so keep it unchanged through processing.
+Passing a bare matrix means the caller has already checked its validity.
+"""
 struct SVDReconstructorInputs{D<:AbstractMatrix{<:Real}}
     interaction_matrix::D
+end
+
+function SVDReconstructorInputs(product::InteractionMatrices.InteractionMatrixProduct)
+    product.status === InteractionMatrices.StructuredValid ||
+        throw(ArgumentError("invalid push–pull response: $(product.status)"))
+    return SVDReconstructorInputs(InteractionMatrices.interaction_matrix(product))
 end
 
 """Prepared dimensions, representation, and compact-SVD inverse method."""

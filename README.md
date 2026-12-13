@@ -42,9 +42,8 @@ inputs = ([2.0, 1.0], [1.0, 3.0])
 result = process(plan, inputs)  # [1.0, -2.0]
 ```
 
-Most plans can also write into an existing result. The development version
-provides `AdaptiveOpticsCalibration.supports_inplace(plan)` so callers can
-check before reusing storage.
+Most plans can also write into an existing result. Use
+`AdaptiveOpticsCalibration.supports_inplace(plan)` to check before reusing storage.
 `ModalReconstructor`, `MeasurementNulling`, `HeldOutReconstruction` and
 `PupilResidualRatio` support only the allocating form above.
 
@@ -65,7 +64,7 @@ process!(result, workspace, plan, inputs)
 
 ### Modal reconstruction
 
-The development version provides named inputs for two matrices of the same size.
+Use named inputs for two matrices of the same size.
 Rows are measurements and columns are modes. Divide each signed response
 difference by its own command span before fitting.
 
@@ -88,6 +87,30 @@ The domain modules share `reconstructor`, `interaction_matrix`,
 `condition_number` and `effective_rank`. Each accessor dispatches on its
 product type. Qualify domain-specific types such as
 `DOCRIME.InteractionMatrixProduct` and `InteractionMatrices.InteractionMatrixProduct`.
+
+### Reading calibration results
+
+| Result | Matrix or estimate | Validity and diagnostics |
+| --- | --- | --- |
+| Structured push–pull | `interaction_matrix(result)` | Require `result.status == InteractionMatrices.StructuredValid` |
+| DO-CRIME | `interaction_matrix(result)` | Require `result.diagnostics.status == DOCRIME.Valid` |
+| SVD inverse | `reconstructor(result)` | `effective_rank(result)` and `condition_number(result)` |
+| Modal fit | `reconstructor(result)` | `effective_rank(result)` before row selection, `result.recovery_error`, `result.cross_talk` |
+| Weighted inverse | `reconstructor(result)` | Distinguish `result.diagnostics.numerical_rank` and `result.diagnostics.retained_rank` |
+| Measurement nulling | `result.projection` | `result.relative_null_residual` |
+
+`Reconstructors.SVDReconstructorInputs(result)` checks a push–pull or DO-CRIME
+product's status and borrows its matrix. Passing a bare matrix bypasses this
+check. Modal fits and nulling now use the specification's precision throughout.
+
+**Migration for direct DO-CRIME callers.** The three-argument
+`process!(matrix, plan, sums)` now returns the published status instead of
+`nothing`, or a numerical failure code. Check for `DOCRIME.Valid`. A zero
+matrix alone cannot distinguish a rejected window from a valid zero response.
+The four-argument form keeps its original low-level contract. Check for
+`nothing` and then inspect `workspace.diagnostics.status`. Typed products
+return the destination and retain conditioning diagnostics. A staging or
+solve failure throws `ArgumentError` and preserves the previous product.
 
 ### Execution targets
 

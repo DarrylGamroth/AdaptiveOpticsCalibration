@@ -244,6 +244,12 @@ end
 """Return the caller-owned measurement-by-corrector interaction matrix."""
 interaction_matrix(result::InteractionMatrixProduct) = result.matrix
 
+function SVDReconstructorInputs(product::InteractionMatrixProduct)
+    status = product.diagnostics.status
+    status === Valid || throw(ArgumentError("invalid DO-CRIME response: $status"))
+    return SVDReconstructorInputs(interaction_matrix(product))
+end
+
 """Replaceable scratch for one complete DO-CRIME solve."""
 mutable struct InteractionMatrixWorkspace{T<:AbstractFloat}
     corrector_covariance::Matrix{T}
@@ -369,6 +375,25 @@ function _publish_status!(output, workspace, diagnostics)
     copyto!(output, workspace.staged_interaction_matrix)
     workspace.diagnostics = diagnostics
     return nothing
+end
+
+"""
+    process!(output::AbstractMatrix, plan::InteractionMatrixPlan, covariances)
+
+Return the published `InteractionMatrixStatus`, including `Valid` for a
+valid zero estimate. Conditioning rejection publishes a zero matrix with
+the rejection status. A staging or solve failure returns an
+`InteractionMatrixFailure` without changing `output`. Use the product
+form for complete diagnostics.
+"""
+function process!(
+    output::AbstractMatrix{T},
+    plan::InteractionMatrixPlan{T},
+    input::CovarianceSums,
+) where {T}
+    workspace = allocate_workspace(plan)
+    failure = process!(output, workspace, plan, input)
+    return isnothing(failure) ? workspace.diagnostics.status : failure
 end
 
 """

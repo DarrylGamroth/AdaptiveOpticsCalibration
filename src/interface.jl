@@ -140,6 +140,10 @@ Process one complete calibration operation into caller-owned `result`.
 Check [`supports_inplace`](@ref) when working with an unfamiliar plan.
 The default method allocates scratch and calls the four-argument form.
 Extracting a completed reference state reads its statistics directly.
+
+Typed products return the destination. For a bare output matrix, structured
+push–pull and DO-CRIME return a status instead. DO-CRIME can also return a
+representation failure. Always inspect that return value.
 Use `process!(result, workspace, plan, inputs)` to reuse scratch or
 control storage for KernelAbstractions execution.
 """
@@ -159,6 +163,10 @@ Expected numerical outcomes belong in the typed calibration product or its
 diagnostics; exceptions indicate invalid input, a violated prepared invariant,
 or an unexpected implementation failure.
 
+For a bare output matrix, structured push–pull returns a status. DO-CRIME
+returns a failure code or `nothing` on publication, with the status retained
+in `workspace.diagnostics`. Use a typed product to keep both values together.
+
 The operation is complete when the function returns. The output, workspace,
 plan, and input roles match the complete-operation form of
 `FilterGraphAlgorithms.process!`, but this interface does not imply FGA's
@@ -168,14 +176,20 @@ concrete method may document and test stricter resource guarantees.
 """
 function process! end
 
-"""Return the stored measurement-by-command response matrix of a calibration product."""
+"""Return the stored measurement-by-command matrix of a structured or DO-CRIME
+product. Check its status before using the matrix."""
 function interaction_matrix end
 
-"""Return the stored linear map from measurements to reconstructed coordinates."""
+"""Return the stored measurement-to-coordinate map of an SVD, weighted, modal
+or tomographic reconstructor product."""
 function reconstructor end
 
-"""Return the condition number reported by the product's inverse calculation."""
+"""Return the method-specific condition diagnostic for an SVD inverse or
+meta-sensitivity estimate. Tikhonov regularization floors the denominator
+at the regularization scale."""
 function condition_number end
 
-"""Return the number of singular directions retained by the product's inverse."""
+"""Return the number of singular directions classified as effective by the
+inverse method. For modal fits this precedes row selection. Tikhonov uses
+the cutoff for diagnostics and applies all spectral gains."""
 function effective_rank end

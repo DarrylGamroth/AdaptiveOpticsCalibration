@@ -32,10 +32,13 @@ allocate_result(plan::CentralDifferencePlan{T}) where {T} = Vector{T}(undef, pla
 allocate_workspace(::CentralDifferencePlan) = nothing
 
 # Preserve small differences even at a large common integer bias.
-_difference(x, y) = x - y
-_difference(x::Integer, y::Integer) = big(x) - big(y)
+_scaled_difference(x, y, span) = (x - y) / span
+_scaled_difference(x::Integer, y::Integer, span) = (big(x) - big(y)) / span
 const DetectorInteger = Union{Bool, Int8, UInt8, Int16, UInt16, Int32, UInt32, Int64, UInt64}
-_difference(x::DetectorInteger, y::DetectorInteger) = Int128(x) - Int128(y)
+function _scaled_difference(x::DetectorInteger, y::DetectorInteger, span)
+    # Division in Float16 would overflow before a representable quotient.
+    return (Int128(x) - Int128(y)) / convert(promote_type(typeof(span), Float64), span)
+end
 
 function process!(
     derivative::AbstractVector,
@@ -47,6 +50,6 @@ function process!(
         throw(DimensionMismatch("probe responses must match the prepared measurement axis"))
     eltype(derivative) <: AbstractFloat ||
         throw(ArgumentError("a signed derivative requires a floating-point destination"))
-    derivative .= _difference.(positive, negative) ./ plan.span
+    derivative .= _scaled_difference.(positive, negative, plan.span)
     return derivative
 end

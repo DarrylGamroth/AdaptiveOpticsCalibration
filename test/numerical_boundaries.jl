@@ -12,6 +12,8 @@ using Test
 # One mode, two measurements at ±0.5 gave [-2, 2] for the first pair.
 # Integer conversion, invalid inputs and extreme regularization use analytic checks.
 @testset "Signed differences widen detector counts before subtraction" begin
+    half = prepare(CentralDifference(Float16(1)), 1)
+    @test process(half, (UInt16[65535], UInt16[0])) == Float16[32768]
     for F in (Float32, Float64)
         plan = prepare(CentralDifference(F(0.5)), 2)
         for (positive, negative, expected) in (
