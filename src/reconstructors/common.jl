@@ -11,8 +11,8 @@ struct ReconstructorSpecification{T<:AbstractFloat}
     corrector_coordinate_count::Int
 
     function ReconstructorSpecification{T}(
-        measurement_count::Integer,
-        corrector_coordinate_count::Integer,
+            measurement_count::Integer,
+            corrector_coordinate_count::Integer
     ) where {T<:AbstractFloat}
         measurements = Int(measurement_count)
         correctors = Int(corrector_coordinate_count)
@@ -30,10 +30,10 @@ end
 ReconstructorSpecification(
     measurement_count::Integer,
     corrector_coordinate_count::Integer,
-    ::Type{T}=Float64,
+    ::Type{T} = Float64
 ) where {T<:AbstractFloat} = ReconstructorSpecification{T}(
     measurement_count,
-    corrector_coordinate_count,
+    corrector_coordinate_count
 )
 
 function _validated_matrix(::Type{T}, matrix, shape, name) where {T}

@@ -9,7 +9,8 @@ function _periodogram_power!(power, mode, workspace, record)
     mean_offset = 0.0
     for t in axes(record, 1)
         sample = Float64(record[t, mode]) - origin
-        isfinite(sample) || throw(ArgumentError("modal records must contain finite Float64 samples"))
+        isfinite(sample) ||
+            throw(ArgumentError("modal records must contain finite Float64 samples"))
         # Keep a small mean offset separate from the possibly large reference.
         mean_offset += (sample - mean_offset) / t
     end
@@ -19,7 +20,7 @@ function _periodogram_power!(power, mode, workspace, record)
     for bin in eachindex(spectrum)
         power[bin, mode] = 0.0
     end
-    for start in 0:segment_samples:sample_count-1
+    for start in 0:segment_samples:(sample_count - 1)
         for t in eachindex(samples)
             centered = (Float64(record[start + t, mode]) - origin) - mean_offset
             samples[t] = centered * inverse_count

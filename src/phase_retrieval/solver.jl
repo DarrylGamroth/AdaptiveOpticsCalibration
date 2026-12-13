@@ -1,7 +1,9 @@
 # Meimon, Fusco and Mugnier (2010), LIFT. See docs/REFERENCES.md.
-function process!(result::LiFTProduct{T}, workspace::LiFTWorkspace{T}, plan::LiFTPlan{T}, inputs::LiFTInputs{T}) where {T<:AbstractFloat}
+function process!(result::LiFTProduct{T}, workspace::LiFTWorkspace{T},
+        plan::LiFTPlan{T}, inputs::LiFTInputs{T}) where {T<:AbstractFloat}
     _validate_result_workspace(plan, result, workspace, inputs)
-    _copy_observation_rate!(workspace.observation_rate, inputs.observation, plan.observation_to_rate_scale)
+    _copy_observation_rate!(
+        workspace.observation_rate, inputs.observation, plan.observation_to_rate_scale)
     _all_finite_nonnegative(workspace.observation_rate) || throw(ArgumentError(
         "LiFT rate conversion must produce finite nonnegative observations",
     ))
@@ -13,12 +15,15 @@ function process!(result::LiFTProduct{T}, workspace::LiFTWorkspace{T}, plan::LiF
     _initialize_static_weights!(plan.weighting, workspace, plan)
     damping_state = _damping_state(plan.damping, T)
     previous_weighted_norm = T(Inf)
-    diagnostics = LiFTDiagnostics{T}(zero(T), zero(T), zero(T), zero(T), zero(T), 0, false, false, false)
+    diagnostics = LiFTDiagnostics{T}(
+        zero(T), zero(T), zero(T), zero(T), zero(T), 0, false, false, false)
     for iteration in 1:plan.iterations
-        predict_photon_rate!(workspace.model_rate, plan.model, workspace.model_workspace, workspace.coefficients)
+        predict_photon_rate!(workspace.model_rate, plan.model,
+            workspace.model_workspace, workspace.coefficients)
         _all_finite_nonnegative(workspace.model_rate) ||
             throw(ArgumentError("LiFT forward model must predict finite nonnegative photon rates"))
-        scale, objective_scale = _model_scale!(plan.model_scaling, workspace.model_rate, workspace.observation_rate)
+        scale, objective_scale = _model_scale!(
+            plan.model_scaling, workspace.model_rate, workspace.observation_rate)
         isfinite(scale) && scale >= zero(T) || throw(ArgumentError(
             "LiFT model scaling must produce a finite nonnegative scale",
         ))
@@ -34,7 +39,8 @@ function process!(result::LiFTProduct{T}, workspace::LiFTWorkspace{T}, plan::LiF
         ))
         residual_norm = norm(workspace.residual)
         isfinite(residual_norm) || throw(ArgumentError("LiFT residual norm must be finite"))
-        _update_weights!(workspace.sqrt_weights, plan.weighting, workspace.model_rate, plan, iteration)
+        _update_weights!(
+            workspace.sqrt_weights, plan.weighting, workspace.model_rate, plan, iteration)
         _all_finite_nonnegative(workspace.sqrt_weights) || throw(ArgumentError(
             "LiFT weighting must produce finite nonnegative square-root weights",
         ))
@@ -60,12 +66,13 @@ function process!(result::LiFTProduct{T}, workspace::LiFTWorkspace{T}, plan::LiF
         mul!(workspace.rhs, transpose(workspace.jacobian), workspace.residual)
         _all_finite(workspace.normal) && _all_finite(workspace.rhs) ||
             throw(ArgumentError("LiFT normal system must contain only finite values"))
-        damping_state = _next_damping_state(plan.damping, damping_state, previous_weighted_norm, weighted_norm)
+        damping_state = _next_damping_state(
+            plan.damping, damping_state, previous_weighted_norm, weighted_norm)
         isfinite(damping_state) && damping_state >= zero(T) || throw(ArgumentError(
             "LiFT damping state must be finite and nonnegative",
         ))
-        condition, regularization, used_qr, used_fallback =
-            _solve!(plan.solve_mode, workspace, plan.damping, damping_state)
+        condition, regularization, used_qr, used_fallback = _solve!(
+            plan.solve_mode, workspace, plan.damping, damping_state)
         !isnan(condition) && condition >= zero(T) || throw(ArgumentError(
             "LiFT condition ratio must be nonnegative and not NaN",
         ))
@@ -84,9 +91,13 @@ function process!(result::LiFTProduct{T}, workspace::LiFTWorkspace{T}, plan::LiF
             "LiFT coefficient update must produce finite values",
         ))
         coefficient_norm = norm(workspace.coefficients)
-        isfinite(coefficient_norm) || throw(ArgumentError("LiFT coefficient norm must be finite"))
-        converged = plan.check_convergence && update_norm / max(coefficient_norm, eps(T)) < plan.relative_update_tolerance
-        diagnostics = LiFTDiagnostics{T}(residual_norm, weighted_norm, update_norm, condition,
+        isfinite(coefficient_norm) ||
+            throw(ArgumentError("LiFT coefficient norm must be finite"))
+        converged = plan.check_convergence &&
+                    update_norm / max(coefficient_norm, eps(T)) <
+                    plan.relative_update_tolerance
+        diagnostics = LiFTDiagnostics{T}(
+            residual_norm, weighted_norm, update_norm, condition,
             regularization, iteration, converged, used_qr, used_fallback)
         previous_weighted_norm = weighted_norm
         converged && break

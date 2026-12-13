@@ -13,9 +13,9 @@ struct ConditioningCriteria{T<:AbstractFloat}
     minimum_factorization_pivot_ratio::T
 
     function ConditioningCriteria{T}(
-        minimum_corrector_variance::Real,
-        maximum_absolute_corrector_correlation::Real,
-        minimum_factorization_pivot_ratio::Real,
+            minimum_corrector_variance::Real,
+            maximum_absolute_corrector_correlation::Real,
+            minimum_factorization_pivot_ratio::Real
     ) where {T<:AbstractFloat}
         minimum_variance = T(minimum_corrector_variance)
         maximum_correlation = T(maximum_absolute_corrector_correlation)
@@ -35,19 +35,19 @@ struct ConditioningCriteria{T<:AbstractFloat}
 end
 
 function ConditioningCriteria(
-    minimum_corrector_variance::Real,
-    maximum_absolute_corrector_correlation::Real,
-    minimum_factorization_pivot_ratio::Real,
+        minimum_corrector_variance::Real,
+        maximum_absolute_corrector_correlation::Real,
+        minimum_factorization_pivot_ratio::Real
 )
     T = float(promote_type(
         typeof(minimum_corrector_variance),
         typeof(maximum_absolute_corrector_correlation),
-        typeof(minimum_factorization_pivot_ratio),
+        typeof(minimum_factorization_pivot_ratio)
     ))
     return ConditioningCriteria{T}(
         minimum_corrector_variance,
         maximum_absolute_corrector_correlation,
-        minimum_factorization_pivot_ratio,
+        minimum_factorization_pivot_ratio
     )
 end
 
@@ -59,7 +59,8 @@ accumulates in Float64.
 struct CovarianceSpecification{T<:AbstractFloat}
     measurement_count::Int
     corrector_coordinate_count::Int
-    function CovarianceSpecification{T}(measurements::Integer, correctors::Integer) where {T}
+    function CovarianceSpecification{T}(
+            measurements::Integer, correctors::Integer) where {T}
         m = Int(measurements)
         c = Int(correctors)
         m > 0 || throw(ArgumentError("measurement_count must be positive"))
@@ -73,7 +74,7 @@ end
 CovarianceSpecification(
     measurements::Integer,
     correctors::Integer,
-    ::Type{T}=Float64,
+    ::Type{T} = Float64
 ) where {T<:AbstractFloat} = CovarianceSpecification{T}(measurements, correctors)
 
 """Select the open-loop estimator `D = C_mc * C_cc⁻¹`."""
@@ -92,8 +93,8 @@ struct ClosedLoop{T<:AbstractFloat} <: AbstractCalibrationMethod
     criteria::ConditioningCriteria{T}
 
     function ClosedLoop{T}(
-        loop_gain::T,
-        criteria::ConditioningCriteria{T},
+            loop_gain::T,
+            criteria::ConditioningCriteria{T}
     ) where {T<:AbstractFloat}
         isfinite(loop_gain) && loop_gain > zero(T) ||
             throw(ArgumentError("loop_gain must be finite and positive"))
@@ -122,7 +123,7 @@ function prepare(method::OpenLoop, specification::CovarianceSpecification{T}) wh
     criteria = ConditioningCriteria{T}(
         method.criteria.minimum_corrector_variance,
         method.criteria.maximum_absolute_corrector_correlation,
-        method.criteria.minimum_factorization_pivot_ratio,
+        method.criteria.minimum_factorization_pivot_ratio
     )
     prepared_method = OpenLoop(criteria)
     return InteractionMatrixPlan(
@@ -130,7 +131,7 @@ function prepare(method::OpenLoop, specification::CovarianceSpecification{T}) wh
         specification.corrector_coordinate_count,
         one(T),
         criteria,
-        prepared_method,
+        prepared_method
     )
 end
 
@@ -138,7 +139,7 @@ function prepare(method::ClosedLoop, specification::CovarianceSpecification{T}) 
     criteria = ConditioningCriteria{T}(
         method.criteria.minimum_corrector_variance,
         method.criteria.maximum_absolute_corrector_correlation,
-        method.criteria.minimum_factorization_pivot_ratio,
+        method.criteria.minimum_factorization_pivot_ratio
     )
     gain = T(method.loop_gain)
     isfinite(gain) && gain > zero(T) ||
@@ -149,7 +150,7 @@ function prepare(method::ClosedLoop, specification::CovarianceSpecification{T}) 
         specification.corrector_coordinate_count,
         gain,
         criteria,
-        prepared_method,
+        prepared_method
     )
 end
 
@@ -157,15 +158,16 @@ end
 struct CovarianceSums{
     N<:Integer,
     C<:AbstractMatrix{<:Real},
-    V<:AbstractMatrix{<:Real},
+    V<:AbstractMatrix{<:Real}
 }
     sample_count::N
     measurement_corrector_cross_covariance_sum::C
     corrector_covariance_sum::V
 
-    function CovarianceSums(sample_count::Integer, cross::C, corrector::V) where {
-        C<:AbstractMatrix{<:Real},
-        V<:AbstractMatrix{<:Real},
+    function CovarianceSums(sample_count::Integer, cross::C,
+            corrector::V) where {
+            C<:AbstractMatrix{<:Real},
+            V<:AbstractMatrix{<:Real}
     }
         sample_count >= 0 || throw(ArgumentError("sample_count must be nonnegative"))
         return new{typeof(sample_count),C,V}(sample_count, cross, corrector)
@@ -232,7 +234,7 @@ _initial_diagnostics(::Type{T}) where {T} = InteractionMatrixDiagnostics{T}(
     zero(T),
     zero(T),
     0,
-    0,
+    0
 )
 
 """Caller-owned DO-CRIME interaction matrix and conditioning diagnostics."""
@@ -262,7 +264,7 @@ end
 function allocate_result(plan::InteractionMatrixPlan{T}) where {T}
     return InteractionMatrixProduct(
         zeros(T, plan.measurement_count, plan.corrector_coordinate_count),
-        _initial_diagnostics(T),
+        _initial_diagnostics(T)
     )
 end
 
@@ -273,6 +275,6 @@ function allocate_workspace(plan::InteractionMatrixPlan{T}) where {T}
         zeros(T, correctors, correctors),
         zeros(T, plan.measurement_count, correctors),
         zeros(T, correctors),
-        _initial_diagnostics(T),
+        _initial_diagnostics(T)
     )
 end

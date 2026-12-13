@@ -46,13 +46,13 @@ struct PSDGainOptimizationSpecification{G<:AbstractVector{<:Real}}
     minimum_gain_margin::Float64
 
     function PSDGainOptimizationSpecification(;
-        samples::Integer,
-        modes::Integer,
-        sample_rate::Real,
-        delay_samples::Integer,
-        gains::G,
-        minimum_gain_margin::Real,
-        segments::Integer=1,
+            samples::Integer,
+            modes::Integer,
+            sample_rate::Real,
+            delay_samples::Integer,
+            gains::G,
+            minimum_gain_margin::Real,
+            segments::Integer = 1
     ) where {G<:AbstractVector{<:Real}}
         return new{G}(Int(samples), Int(modes), Float64(sample_rate),
             Int(delay_samples), Int(segments), gains, Float64(minimum_gain_margin))
@@ -165,15 +165,17 @@ function prepare(::PSDGainOptimization, specification::PSDGainOptimizationSpecif
     # A marginal pole satisfies z^(d-1)*(z-1) = -g. The first crossing
     # occurs at θ = π/(2d-1), giving the positive stable interval (0, gcrit).
     critical_gain = 2 * sinpi(inv(4.0 * delay - 2))
-    filter!(gain -> gain < critical_gain &&
-        (iszero(gain) || critical_gain / gain >= minimum_margin), gains)
+    filter!(
+        gain -> gain < critical_gain &&
+                (iszero(gain) || critical_gain / gain >= minimum_margin),
+        gains)
     sort!(unique!(gains))
     isempty(gains) && throw(ArgumentError("gain grid has no eligible gain"))
     gain_margin = [iszero(gain) ? Inf : critical_gain / gain for gain in gains]
 
     _checked_extent("modal window", samples, modes)
     _checked_extent("modal transfer matrix", bins, length(gains))
-    frequencies = [k * bin_width for k in 0:bins-1]
+    frequencies = [k * bin_width for k in 0:(bins - 1)]
     disturbance_transfer_power = Matrix{Float64}(undef, bins, length(gains))
     noise_transfer_power = similar(disturbance_transfer_power)
     for bin in 1:bins
@@ -182,7 +184,8 @@ function prepare(::PSDGainOptimization, specification::PSDGainOptimizationSpecif
         # Rotate the characteristic denominator by z^d. The phase of
         # z^d (1 - z^-1) is π/2 + π(2d - 1)k/N. Reduce its integer
         # phase numerator before converting to Float64.
-        phase = mod((2 * widen(delay) - 1) * k, 2 * widen(segment_samples)) / segment_samples
+        phase = mod((2 * widen(delay) - 1) * k, 2 * widen(segment_samples)) /
+                segment_samples
         sine, cosine = sincospi(phase)
         for (index, gain) in pairs(gains)
             if iszero(gain)
@@ -205,20 +208,20 @@ function allocate_result(plan::PSDGainOptimizationPlan)
     modes = plan.modes
     return PSDGainOptimizationProduct(
         zeros(bins), zeros(bins, modes), zeros(bins, modes),
-        zeros(modes), zeros(modes), zeros(modes),
+        zeros(modes), zeros(modes), zeros(modes)
     )
 end
 
 function allocate_workspace(plan::PSDGainOptimizationPlan)
     samples = Vector{Float64}(undef, plan.segment_samples)
     spectrum = Vector{ComplexF64}(undef, length(plan.frequencies))
-    fft_plan = plan_rfft(samples; flags=FFTW.ESTIMATE | FFTW.UNALIGNED, num_threads=1)
+    fft_plan = plan_rfft(samples; flags = FFTW.ESTIMATE | FFTW.UNALIGNED, num_threads = 1)
     return PSDGainOptimizationWorkspace(samples, spectrum, fft_plan, allocate_result(plan))
 end
 
 _psd_gain_arrays(product::PSDGainOptimizationProduct) = (
     product.disturbance_psd, product.noise_psd, product.gains,
-    product.residual_variance, product.gain_margin,
+    product.residual_variance, product.gain_margin
 )
 
 function _check_psd_gain_storage(product, workspace, plan, inputs)
@@ -233,12 +236,13 @@ function _check_psd_gain_storage(product, workspace, plan, inputs)
     bins = length(plan.frequencies)
     for storage in (product, workspace.staged)
         length(storage.frequencies) == bins &&
-            size(storage.disturbance_psd) == size(storage.noise_psd) == (bins, plan.modes) &&
-            length(storage.gains) == length(storage.residual_variance) ==
-            length(storage.gain_margin) == plan.modes ||
+        size(storage.disturbance_psd) == size(storage.noise_psd) == (bins, plan.modes) &&
+        length(storage.gains) == length(storage.residual_variance) ==
+        length(storage.gain_margin) == plan.modes ||
             throw(DimensionMismatch("PSD gain product must match the prepared shape"))
     end
-    length(workspace.samples) == plan.segment_samples && length(workspace.spectrum) == bins ||
+    length(workspace.samples) == plan.segment_samples &&
+    length(workspace.spectrum) == bins ||
         throw(DimensionMismatch("PSD gain workspace must match the prepared shape"))
     buffers = (product.frequencies, _psd_gain_arrays(product)...,
         workspace.staged.frequencies, _psd_gain_arrays(workspace.staged)...,
@@ -251,10 +255,10 @@ function _check_psd_gain_storage(product, workspace, plan, inputs)
 end
 
 function process!(
-    product::PSDGainOptimizationProduct,
-    workspace::PSDGainOptimizationWorkspace,
-    plan::PSDGainOptimizationPlan,
-    inputs::PSDGainOptimizationInputs,
+        product::PSDGainOptimizationProduct,
+        workspace::PSDGainOptimizationWorkspace,
+        plan::PSDGainOptimizationPlan,
+        inputs::PSDGainOptimizationInputs
 )
     _check_psd_gain_storage(product, workspace, plan, inputs)
     staged = workspace.staged
@@ -276,16 +280,19 @@ function process!(
         for index in eachindex(plan.gains)
             power = 0.0
             for bin in axes(disturbance, 1)
-                power = muladd(disturbance[bin, mode], plan.disturbance_transfer_power[bin, index],
+                power = muladd(
+                    disturbance[bin, mode], plan.disturbance_transfer_power[bin, index],
                     power)
-                power = muladd(noise[bin, mode], plan.noise_transfer_power[bin, index], power)
+                power = muladd(
+                    noise[bin, mode], plan.noise_transfer_power[bin, index], power)
             end
             if power < best_power
                 best = index
                 best_power = power
             end
         end
-        best > 0 || throw(ArgumentError("no eligible gain has finite predicted residual power"))
+        best > 0 ||
+            throw(ArgumentError("no eligible gain has finite predicted residual power"))
         staged.gains[mode] = plan.gains[best]
         staged.residual_variance[mode] = best_power
         staged.gain_margin[mode] = plan.gain_margin[best]

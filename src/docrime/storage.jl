@@ -5,9 +5,9 @@ function _validate_storage(output, workspace, plan)
         throw(DimensionMismatch("DO-CRIME result matrix must have shape $expected"))
     correctors = plan.corrector_coordinate_count
     size(workspace.corrector_covariance) == (correctors, correctors) &&
-        size(workspace.factor) == (correctors, correctors) &&
-        size(workspace.staged_interaction_matrix) == expected &&
-        length(workspace.solve_scratch) == correctors ||
+    size(workspace.factor) == (correctors, correctors) &&
+    size(workspace.staged_interaction_matrix) == expected &&
+    length(workspace.solve_scratch) == correctors ||
         throw(DimensionMismatch("DO-CRIME workspace has incompatible extents"))
     Base.mightalias(output, workspace.corrector_covariance) &&
         throw(ArgumentError("DO-CRIME result must not alias workspace storage"))
@@ -43,7 +43,7 @@ function _stage_inputs!(workspace, input, plan, ::Type{T}) where {T}
     size(cross) == (plan.measurement_count, plan.corrector_coordinate_count) ||
         throw(DimensionMismatch("measurement-corrector covariance sum has invalid shape"))
     size(corrector) ==
-        (plan.corrector_coordinate_count, plan.corrector_coordinate_count) ||
+    (plan.corrector_coordinate_count, plan.corrector_coordinate_count) ||
         throw(DimensionMismatch("corrector covariance sum has invalid shape"))
     _reject_workspace_alias(cross, workspace)
     _reject_workspace_alias(corrector, workspace)

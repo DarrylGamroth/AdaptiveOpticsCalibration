@@ -25,7 +25,7 @@ function _condition_covariance!(workspace, plan::InteractionMatrixPlan{T}, input
             zero(T),
             zero(T),
             insufficient_coordinate,
-            0,
+            0
         )
     end
 
@@ -37,7 +37,7 @@ function _condition_covariance!(workspace, plan::InteractionMatrixPlan{T}, input
         for column in (row + 1):lastindex(covariance, 2)
             column_deviation = sqrt(covariance[column, column])
             correlation = (abs(covariance[row, column]) / row_deviation) /
-                column_deviation
+                          column_deviation
             isfinite(correlation) || return NonFiniteCorrelation
             if correlation > maximum_correlation
                 maximum_correlation = correlation
@@ -56,7 +56,7 @@ function _condition_covariance!(workspace, plan::InteractionMatrixPlan{T}, input
             maximum_correlation,
             zero(T),
             maximum_row,
-            maximum_column,
+            maximum_column
         )
     end
 
@@ -81,7 +81,7 @@ function _condition_covariance!(workspace, plan::InteractionMatrixPlan{T}, input
                         maximum_correlation,
                         zero(T),
                         row,
-                        0,
+                        0
                     )
                 end
                 pivot_ratio = coefficient / maximum_variance
@@ -97,13 +97,13 @@ function _condition_covariance!(workspace, plan::InteractionMatrixPlan{T}, input
                         maximum_correlation,
                         minimum_pivot,
                         row,
-                        0,
+                        0
                     )
                 end
                 workspace.factor[row, column] = sqrt(coefficient)
             else
-                workspace.factor[row, column] =
-                    coefficient / workspace.factor[column, column]
+                workspace.factor[row, column] = coefficient /
+                                                workspace.factor[column, column]
             end
             isfinite(workspace.factor[row, column]) || return NonFiniteFactorization
         end
@@ -115,6 +115,6 @@ function _condition_covariance!(workspace, plan::InteractionMatrixPlan{T}, input
         minimum_variance,
         maximum_variance,
         maximum_correlation,
-        minimum_pivot,
+        minimum_pivot
     )
 end

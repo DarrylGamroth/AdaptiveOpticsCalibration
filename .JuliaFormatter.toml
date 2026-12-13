@@ -1,0 +1,7 @@
+style = "sciml"
+margin = 92
+indent = 4
+sciml_margin_overrun = 0
+whitespace_typedefs = false
+format_docstrings = false
+short_to_long_function_def = false

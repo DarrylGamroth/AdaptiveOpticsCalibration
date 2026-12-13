@@ -1,8 +1,8 @@
 # Lai et al. (2021), DO-CRIME. See docs/REFERENCES.md.
 function _diagnostics(
-    ::Type{T}, status, input, minimum_variance=zero(T), maximum_variance=zero(T),
-    maximum_correlation=zero(T), minimum_pivot=zero(T), first_coordinate=0,
-    second_coordinate=0,
+        ::Type{T}, status, input, minimum_variance = zero(T), maximum_variance = zero(T),
+        maximum_correlation = zero(T), minimum_pivot = zero(T), first_coordinate = 0,
+        second_coordinate = 0
 ) where {T}
     return InteractionMatrixDiagnostics{T}(
         status,
@@ -12,12 +12,13 @@ function _diagnostics(
         maximum_correlation,
         minimum_pivot,
         first_coordinate,
-        second_coordinate,
+        second_coordinate
     )
 end
 
 function _publish_status!(output, workspace, diagnostics)
-    fill!(workspace.staged_interaction_matrix, zero(eltype(workspace.staged_interaction_matrix)))
+    fill!(workspace.staged_interaction_matrix,
+        zero(eltype(workspace.staged_interaction_matrix)))
     copyto!(output, workspace.staged_interaction_matrix)
     workspace.diagnostics = diagnostics
     return nothing
@@ -33,9 +34,9 @@ the rejection status. A staging or solve failure returns an
 form for complete diagnostics.
 """
 function process!(
-    output::AbstractMatrix{T},
-    plan::InteractionMatrixPlan{T},
-    input::CovarianceSums,
+        output::AbstractMatrix{T},
+        plan::InteractionMatrixPlan{T},
+        input::CovarianceSums
 ) where {T}
     workspace = allocate_workspace(plan)
     failure = process!(output, workspace, plan, input)
@@ -57,10 +58,10 @@ before `output` is mutated. On successful publication the method returns
 `nothing`; diagnostics are available in `workspace.diagnostics`.
 """
 function process!(
-    output::AbstractMatrix{T},
-    workspace::InteractionMatrixWorkspace{T},
-    plan::InteractionMatrixPlan{T},
-    input::CovarianceSums,
+        output::AbstractMatrix{T},
+        workspace::InteractionMatrixWorkspace{T},
+        plan::InteractionMatrixPlan{T},
+        input::CovarianceSums
 ) where {T}
     _validate_storage(output, workspace, plan)
     input.sample_count <= typemax(Int) || return SampleCountOutOfRange
@@ -71,7 +72,7 @@ function process!(
         return _publish_status!(
             output,
             workspace,
-            _diagnostics(T, InsufficientSamples, input),
+            _diagnostics(T, InsufficientSamples, input)
         )
     end
 
@@ -96,7 +97,7 @@ function _solve_response!(workspace, plan, normalization)
     for measurement in axes(staged, 1)
         for corrector in axes(staged, 2)
             value = staged[measurement, corrector] *
-                normalization * plan.response_scale
+                    normalization * plan.response_scale
             isfinite(value) || return NonFiniteSolve
             workspace.solve_scratch[corrector] = value
         end
@@ -143,10 +144,10 @@ function _failure_message(failure::InteractionMatrixFailure)
 end
 
 function process!(
-    result::InteractionMatrixProduct{T},
-    workspace::InteractionMatrixWorkspace{T},
-    plan::InteractionMatrixPlan{T},
-    input::CovarianceSums,
+        result::InteractionMatrixProduct{T},
+        workspace::InteractionMatrixWorkspace{T},
+        plan::InteractionMatrixPlan{T},
+        input::CovarianceSums
 ) where {T}
     failure = process!(result.matrix, workspace, plan, input)
     failure === nothing || throw(ArgumentError(_failure_message(failure)))

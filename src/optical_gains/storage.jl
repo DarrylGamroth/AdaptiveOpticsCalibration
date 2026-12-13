@@ -1,6 +1,6 @@
 function _validate_gain_sensing_workspace(
-    plan::GainSensingPlan{T},
-    workspace::GainSensingWorkspace{T},
+        plan::GainSensingPlan{T},
+        workspace::GainSensingWorkspace{T}
 ) where {T<:AbstractFloat}
     expected_matrix = (plan.side, plan.side)
     size(workspace.buffer) == expected_matrix || throw(DimensionMismatch(
@@ -36,9 +36,10 @@ function _validate_gain_sensing_workspace(
     length(workspace.candidate_gains) == plan.mode_count || throw(DimensionMismatch(
         "gain-sensing gain workspace has incompatible length",
     ))
-    length(workspace.candidate_weak_mode_mask) == plan.mode_count || throw(DimensionMismatch(
-        "gain-sensing weak-mode workspace has incompatible length",
-    ))
+    length(workspace.candidate_weak_mode_mask) == plan.mode_count ||
+        throw(DimensionMismatch(
+            "gain-sensing weak-mode workspace has incompatible length",
+        ))
     return nothing
 end
 
@@ -51,19 +52,20 @@ end
     second::AbstractArray) = Base.mightalias(first, second)
 
 @inline function _gain_sensing_mightalias(first::AbstractArray,
-    second::AbstractArray)
+        second::AbstractArray)
     Base.mightalias(first, second) && return true
     return _gain_sensing_storage_mightalias(
         _gain_sensing_storage_parent(first),
         _gain_sensing_storage_parent(second))
 end
 
-@inline _require_gain_sensing_disjoint_one(::AbstractArray, ::Tuple{}, ::AbstractString) = nothing
+@inline _require_gain_sensing_disjoint_one(
+    ::AbstractArray, ::Tuple{}, ::AbstractString) = nothing
 
 @inline function _require_gain_sensing_disjoint_one(
-    array::AbstractArray,
-    others::Tuple,
-    message::AbstractString,
+        array::AbstractArray,
+        others::Tuple,
+        message::AbstractString
 )
     _gain_sensing_mightalias(array, first(others)) && throw(ArgumentError(message))
     _require_gain_sensing_disjoint_one(array, Base.tail(others), message)
@@ -73,9 +75,9 @@ end
 @inline _require_gain_sensing_disjoint(::Tuple{}, ::Tuple, ::AbstractString) = nothing
 
 @inline function _require_gain_sensing_disjoint(
-    arrays::Tuple,
-    others::Tuple,
-    message::AbstractString,
+        arrays::Tuple,
+        others::Tuple,
+        message::AbstractString
 )
     _require_gain_sensing_disjoint_one(first(arrays), others, message)
     _require_gain_sensing_disjoint(Base.tail(arrays), others, message)
@@ -85,8 +87,8 @@ end
 @inline _require_gain_sensing_pairwise_disjoint(::Tuple{}, ::AbstractString) = nothing
 
 @inline function _require_gain_sensing_pairwise_disjoint(
-    arrays::Tuple,
-    message::AbstractString,
+        arrays::Tuple,
+        message::AbstractString
 )
     remaining = Base.tail(arrays)
     _require_gain_sensing_disjoint_one(first(arrays), remaining, message)
@@ -95,17 +97,17 @@ end
 end
 
 function _validate_gain_sensing_processing(
-    product::GainSensingProduct{T},
-    workspace::GainSensingWorkspace{T},
-    plan::GainSensingPlan{T},
-    inputs::GainSensingInputs{T},
+        product::GainSensingProduct{T},
+        workspace::GainSensingWorkspace{T},
+        plan::GainSensingPlan{T},
+        inputs::GainSensingInputs{T}
 ) where {T<:AbstractFloat}
     frame = inputs.current_frame
     Base.require_one_based_indexing(
         product.optical_gains,
         product.current_sensitivities,
         product.weak_mode_mask,
-        frame,
+        frame
     )
     _require_gain_sensing_cpu_storage("gain-sensing product gains", product.optical_gains)
     _require_gain_sensing_cpu_storage("gain-sensing product sensitivities",

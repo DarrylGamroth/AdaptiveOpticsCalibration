@@ -12,13 +12,12 @@ function _fftshift2d!(destination::Matrix, source::AbstractMatrix)
     return destination
 end
 
-_execute_gain_sensing_fft_plan!(buffer, plan) =
-    (mul!(buffer, plan, buffer); buffer)
+_execute_gain_sensing_fft_plan!(buffer, plan) = (mul!(buffer, plan, buffer); buffer)
 
 function _centered_fft!(
-    output::Matrix{Complex{T}},
-    workspace::GainSensingWorkspace{T},
-    input::AbstractMatrix,
+        output::Matrix{Complex{T}},
+        workspace::GainSensingWorkspace{T},
+        input::AbstractMatrix
 ) where {T<:AbstractFloat}
     _fftshift2d!(workspace.buffer, input)
     mul!(workspace.buffer, workspace.fft_plan, workspace.buffer)
@@ -28,9 +27,9 @@ function _centered_fft!(
 end
 
 function _centered_ifft!(
-    output::Matrix{Complex{T}},
-    workspace::GainSensingWorkspace{T},
-    input::AbstractMatrix,
+        output::Matrix{Complex{T}},
+        workspace::GainSensingWorkspace{T},
+        input::AbstractMatrix
 ) where {T<:AbstractFloat}
     _fftshift2d!(workspace.buffer, input)
     mul!(workspace.buffer, workspace.ifft_plan, workspace.buffer)
@@ -39,18 +38,19 @@ function _centered_ifft!(
     return output
 end
 
-function _normalize_frame!(destination::Matrix{T}, frame::AbstractMatrix{T}, total::T) where {T<:AbstractFloat}
+function _normalize_frame!(
+        destination::Matrix{T}, frame::AbstractMatrix{T}, total::T) where {T<:AbstractFloat}
     inverse_total = inv(total)
     @. destination = frame * inverse_total
     return destination
 end
 
 function _impulse_response!(
-    output::Matrix{T},
-    workspace::GainSensingWorkspace{T},
-    mask::Matrix{Complex{T}},
-    mask_fft::Matrix{Complex{T}},
-    normalized_frame::AbstractMatrix{T},
+        output::Matrix{T},
+        workspace::GainSensingWorkspace{T},
+        mask::Matrix{Complex{T}},
+        mask_fft::Matrix{Complex{T}},
+        normalized_frame::AbstractMatrix{T}
 ) where {T<:AbstractFloat}
     @. workspace.forward = mask * normalized_frame
     _centered_fft!(workspace.inverse, workspace, workspace.forward)
@@ -59,11 +59,11 @@ function _impulse_response!(
 end
 
 function _sensitivity!(
-    output::Vector{Complex{T}},
-    workspace::GainSensingWorkspace{T},
-    basis_products::Matrix{Complex{T}},
-    first_ir::AbstractMatrix{T},
-    second_ir::AbstractMatrix{T},
+        output::Vector{Complex{T}},
+        workspace::GainSensingWorkspace{T},
+        basis_products::Matrix{Complex{T}},
+        first_ir::AbstractMatrix{T},
+        second_ir::AbstractMatrix{T}
 ) where {T<:AbstractFloat}
     _centered_fft!(workspace.forward, workspace, first_ir)
     _centered_ifft!(workspace.inverse, workspace, second_ir)
