@@ -110,6 +110,18 @@ function prepare(method::ModalReconstructor, spec::ReconstructorSpecification{T}
     )
 end
 
+function _derivative_error(full::Matrix{T}, half::Matrix{T}) where {T}
+    difference = norm(full - half)
+    reference = norm(half)
+    if isfinite(difference) && isfinite(reference)
+        return difference / max(reference, eps(T))
+    end
+    # Preserve the relative error when a finite matrix norm exceeds floatmax.
+    scale = max(maximum(abs, full), maximum(abs, half))
+    scaled_half = half ./ scale
+    return norm(full ./ scale .- scaled_half) / max(norm(scaled_half), eps(T) / scale)
+end
+
 function process(
     plan::ModalReconstructorPlan,
     (full_poke, half_poke)::Tuple{AbstractMatrix{T},AbstractMatrix{T}},
@@ -137,7 +149,7 @@ function process(
     normalization = sqrt(T(length(plan.owned)))
     recovery_error = norm(recovery[indices, indices] - selection[indices, indices]) /
         normalization
-    derivative_error = norm(full_poke - half_poke) / max(norm(half_poke), eps(T))
+    derivative_error = _derivative_error(full_poke, half_poke)
     cross_talk = isempty(plan.unowned) ? zero(T) :
         norm(recovery[plan.owned, plan.unowned]) / normalization
     all(isfinite, recovery) && all(isfinite, (recovery_error, derivative_error, cross_talk)) ||
@@ -209,6 +221,8 @@ function process(
     projection ./= permutedims(scales)
     residual = norm(unowned_response - owned_response * coefficients)
     response_norm = norm(unowned_response)
+    isfinite(residual) && isfinite(response_norm) ||
+        throw(ArgumentError("measurement nulling produced nonfinite response norms"))
     relative_null_residual =
         iszero(response_norm) ? (iszero(residual) ? zero(T) : T(Inf)) : residual / response_norm
     return (;

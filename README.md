@@ -109,7 +109,8 @@ check. Modal fits and nulling now use the specification's precision throughout.
 matrix alone cannot distinguish a rejected window from a valid zero response.
 The four-argument form keeps its original low-level contract. Check for
 `nothing` and then inspect `workspace.diagnostics.status`. Typed products
-return the destination and retain diagnostics.
+return the destination and retain conditioning diagnostics. A staging or
+solve failure throws `ArgumentError` and preserves the previous product.
 
 ### Execution targets
 

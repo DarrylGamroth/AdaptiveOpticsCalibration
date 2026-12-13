@@ -75,6 +75,17 @@ end
     @test_throws ArgumentError process(p, (ones(1, 1), fill(floatmax(Float64), 1, 1)))
 end
 
+@testset "A finite, large reference cannot mask a derivative error" begin
+    for T in (Float32, Float64)
+        a = T(0.75) * floatmax(T)
+        b = T(0.5) * floatmax(T)
+        p = prepare(ModalReconstructor(1:1, 1:1; rtol=1e-6),
+            ReconstructorSpecification(2, 2, T))
+        fit = process(p, (T[a 0; 0 b], T[a 0; 0 a]))
+        @test fit.derivative_error ≈ inv(3sqrt(T(2)))
+    end
+end
+
 function check_product(plan, inputs, status, expected)
     @test @inferred(supports_inplace(plan))
     result = allocate_result(plan)

@@ -184,10 +184,12 @@ function interaction_matrix end
 or tomographic reconstructor product."""
 function reconstructor end
 
-"""Return the condition number reported by an SVD or
-meta-sensitivity estimate, expressed as the ratio of singular values."""
+"""Return the method-specific condition diagnostic for an SVD inverse or
+meta-sensitivity estimate. Tikhonov regularization floors the denominator
+at the regularization scale."""
 function condition_number end
 
-"""Return the number of singular directions retained in an SVD, modal fit
-or meta-sensitivity estimate. For modal fits this precedes row selection."""
+"""Return the number of singular directions classified as effective by the
+inverse method. For modal fits this precedes row selection. Tikhonov uses
+the cutoff for diagnostics and applies all spectral gains."""
 function effective_rank end
