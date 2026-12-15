@@ -8,13 +8,14 @@ different scientific meanings.
 """
 module Reconstructors
 
-using LinearAlgebra: Diagonal, PosDefException, Symmetric, cholesky, norm, svd
+using LinearAlgebra: I, Diagonal, PosDefException, Symmetric, cholesky, norm, svd
 import ..InteractionMatrices
 
 import ..AdaptiveOpticsCalibration:
     AbstractCalibrationMethod,
     AbstractCalibrationPlan,
     _checked_extent,
+    _require_cpu_arrays,
     allocate_result,
     allocate_workspace,
     reconstructor,
@@ -28,9 +29,11 @@ include("common.jl")
 include("weighted.jl")
 include("svd_inverse.jl")
 include("modal.jl")
+include("projected.jl")
 
 export ModalReconstructor, ModalReconstructorInputs, ModalReconstructorProduct
 export MeasurementNulling
+export ProjectedReconstructor, ProjectedReconstructorInputs, ProjectedReconstructorProduct
 
 export ReconstructorSpecification
 export MAPReconstructor, MAPReconstructorInputs

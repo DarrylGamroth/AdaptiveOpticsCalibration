@@ -63,7 +63,8 @@ result = process(plan, inputs)  # [1.0, -2.0]
 
 Most plans can also write into an existing result. Use
 `AdaptiveOpticsCalibration.supports_inplace(plan)` to check before reusing storage.
-`ModalReconstructor`, `MeasurementNulling`, `HeldOutReconstruction` and
+`ModalReconstructor`, `MeasurementNulling`, `ProjectedReconstructor`,
+`SlopeNoise`, `HeldOutReconstruction` and
 `PupilResidualRatio` support only the allocating form above.
 
 ```julia
@@ -80,6 +81,46 @@ result = AdaptiveOpticsCalibration.allocate_result(plan)
 workspace = AdaptiveOpticsCalibration.allocate_workspace(plan)
 process!(result, workspace, plan, inputs)
 ```
+
+### Weighted reconstruction with rejected measurement modes
+
+For centroid measurements in interleaved x,y order, use
+`ShackHartmann.SlopeNoise` to convert calibrated mean electron counts F,
+read noise σ in electrons per pixel, pixel count p and positive inverse optical
+gain g into variance g²(F + pσ²)/F² per axis. Both axes share that estimate.
+Supply a separate full covariance to the reconstructor for correlated noise.
+The shot and read noise model assumes independent pixels and axes.
+
+```julia
+using AdaptiveOpticsCalibration, LinearAlgebra
+using AdaptiveOpticsCalibration.ShackHartmann
+using AdaptiveOpticsCalibration.Reconstructors
+
+D = Matrix{Float64}(I, 6, 4)
+noise = process(prepare(SlopeNoise(), 3),
+    SlopeNoiseInputs([300, 200, 100], ones(3), fill(4, 3), fill(2.0, 3), trues(3)))
+inputs = ProjectedReconstructorInputs(D, Matrix(Diagonal(noise.variance)), D[:, 1:2];
+    valid=noise.valid, calibration_slopes=D[:, 1:3])
+spec = ReconstructorSpecification(6, 4)
+fit = process(prepare(ProjectedReconstructor(; rtol=1e-6), spec), inputs)
+```
+
+Use a calibrated sensor response for each desired mode or supply the command
+columns directly with `command_modes`. The former uses the unsuppressed weighted
+inverse. The deployment supplies the nuisance directions, e.g. independent
+tilts on each WFS or a common tilt pair. For valid rows, Q spans their orthogonal
+complement. With L Lᵀ = Qᵀ C Q, the weighted fit is (W D)⁺ W for W = L⁻¹ Qᵀ.
+The retained covariance must be positive definite. The absolute cutoff from
+the original whitened matrix prevents fitting numerical remnants after rejection.
+Zero weights mark disabled rows. Keep the validity mask alongside the covariance.
+
+`fit.matrix` rejects the nuisance slopes. The analysis and synthesis pair A, B
+uses the same calibrated columns throughout. Use `fit.folded` to additionally
+reject all selected command modes or apply the pair around a temporal filter
+downstream of `fit.matrix`. The cross-talk matrix A R D B measures this linear
+fit in calibration coordinates. Independent held-out measurements are needed
+to test registration and optical drift. These allocating CPU methods form dense
+covariances and are intended for cold calibration.
 
 ### Modal reconstruction
 

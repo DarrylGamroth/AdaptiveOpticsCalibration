@@ -102,7 +102,8 @@ statistics needed for extraction. Its three-argument method needs no scratch.
 constructors advertise support for caller-owned results. A plan without
 scratch can return `nothing` from `allocate_workspace`. Allocating-only plans
 specialize `process` directly. This applies to `ModalReconstructor`,
-`MeasurementNulling`, `HeldOutReconstruction` and `PupilResidualRatio`.
+`MeasurementNulling`, `ProjectedReconstructor`, `SlopeNoise`,
+`HeldOutReconstruction` and `PupilResidualRatio`.
 
 ## Namespaces
 
