@@ -13,6 +13,7 @@ import ..AdaptiveOpticsCalibration:
     AbstractCalibrationMethod,
     AbstractCalibrationPlan,
     _checked_extent,
+    _require_cpu_arrays,
     _float_type,
     _hadamard_order,
     allocate_result,
@@ -23,8 +24,9 @@ import ..AdaptiveOpticsCalibration:
 
 include("structured.jl")
 include("central_difference.jl")
+include("differential_measurement.jl")
 
-export CentralDifference
+export CentralDifference, DifferentialMeasurement
 
 export ZonalPushPull, HadamardPushPull, ResponseSpecification
 export ZonalPushPullPlan, HadamardPushPullPlan

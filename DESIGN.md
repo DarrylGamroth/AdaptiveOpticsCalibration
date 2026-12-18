@@ -131,6 +131,18 @@ The domain modules import and extend the same `interaction_matrix`,
 accessors return existing product storage. Each domain keeps its own product
 types and validity rules.
 
+`InteractionMatrices.DifferentialMeasurement` receives a tuple of registered
+signed intensity changes from an external optical model. Each change uses
+its own fixed reference. At each pixel it computes Σₖ wₖ ΔIₖ with explicit
+dimensionless weights and emits a row-major vector in the same intensity
+units. For example, weights `(1f0, -1f0)` subtract the unfringed change from
+the fringed change. The caller supplies the same reference configuration
+for both command signs. Apply `CentralDifference(a)` to the resulting
+vectors to obtain (r₊ − r₋) / (2a) in intensity per command unit. The plan
+stages the whole response in scratch before publishing a finite result.
+The optical model owns propagation, reference invalidation and pixel
+integration. This reduction requires no simulator dependency.
+
 `ProbeBases.SpatialSinusoidalPushPull` constructs spatial sine/cosine modes
 from explicitly ordered physical actuator positions `rⱼ = (xⱼ, yⱼ)` and
 frequency vectors `kᵢ = (kₓᵢ, kᵧᵢ)` in cycles per matching coordinate unit.
