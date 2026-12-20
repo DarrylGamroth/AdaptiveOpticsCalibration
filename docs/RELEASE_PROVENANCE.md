@@ -6,6 +6,18 @@ package under the [MIT license](../LICENSE) and is the source for the active
 Julia registry entries. The separate private development repository retains
 the earlier integration history and historical release trees.
 
+## v0.18.4
+
+This release packages the implementation at `c356649`. The new
+[bounded calibration methods](src/bounded.md) cover iterative fitting,
+pairwise push-pull decoding, partial KL synthesis, tabulated von Kármán
+covariance, a weighted LiFT step and empirical corrections with a rank
+limit. The tabulated solver checks the direct covariance residual before
+acceptance. Dense methods remain available.
+
+See [MIGRATION.md](../MIGRATION.md) for CPU and CUDA results, independent
+SPECULA comparisons and limitations. Julia 1.13 or newer is required.
+
 ## v0.18.3
 
 This release packages the implementation at `6bff1ea`. It adds indexed
