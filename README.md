@@ -17,7 +17,7 @@ Add the public release directly from Julia's package manager.
 ```julia
 using Pkg
 Pkg.add(url="https://github.com/DarrylGamroth/AdaptiveOpticsCalibration.git",
-        rev="v0.18.2")
+        rev="v0.18.3")
 ```
 
 With the [DarrylGamrothRegistry](https://github.com/DarrylGamroth/PackageRegistry)
@@ -65,7 +65,7 @@ Most plans can also write into an existing result. Use
 `AdaptiveOpticsCalibration.supports_inplace(plan)` to check before reusing storage.
 `ProjectedReconstructor`, `EmpiricalCorrection` and `SlopeNoise` support
 only the allocating form.
-On `main`, four additional plans support reuse after v0.18.2.
+Version 0.18.3 adds result reuse for four more plans.
 For `ModalReconstructor`, `MeasurementNulling` and `HeldOutReconstruction`,
 `process` returns a named tuple. For `PupilResidualRatio` it returns a scalar.
 Use `allocate_result` for a writable destination in all four cases and read
@@ -87,7 +87,7 @@ workspace = AdaptiveOpticsCalibration.allocate_workspace(plan)
 process!(result, workspace, plan, inputs)
 ```
 
-### Matrix-free calibration (0.18.3 development)
+### Matrix-free calibration
 
 Wrap a zonal, Hadamard or spatial method in `ProbeBases.ProbeBlocks` to
 request one signed vector or a contiguous block. The complete sequence

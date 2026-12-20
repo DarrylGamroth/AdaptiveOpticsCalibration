@@ -6,6 +6,19 @@ package under the [MIT license](../LICENSE) and is the source for the active
 Julia registry entries. The separate private development repository retains
 the earlier integration history and historical release trees.
 
+## v0.18.3
+
+This release packages the implementation at `6bff1ea`. It adds indexed
+probe generation, fast CPU Hadamard decoding, caller-owned optical results,
+matrix-free modal actions and factored projected reconstruction. It also
+protects structured interaction matrix coefficients from aliased writes.
+
+[Matrix-free von Kármán tomography](src/tomography.md) applies covariance
+operators on CPU and CUDA. The iterative solver accepts positive diagonal
+noise and checks the true residual before returning a fit. SparseArrays
+is now a runtime standard library dependency. See [MIGRATION.md](../MIGRATION.md)
+for CPU, CUDA and SPECULA validation. Julia 1.13 or newer is required.
+
 ## v0.18.1
 
 This release packages the implementation at `16ea727`. It adds
