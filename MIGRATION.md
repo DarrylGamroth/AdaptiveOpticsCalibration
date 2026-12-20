@@ -109,3 +109,30 @@ after instantiating the test environment, substituting the desired selector.
 The fast butterfly is CPU-only. CUDA uses the direct structured decoder.
 The hardware checks cover device arithmetic and storage, not RTC timing
 or instrument acceptance.
+
+### WP5 projected action
+
+The public worktree `wp-calibration/AdaptiveOpticsCalibration` on
+`codex/wp5-projected` started clean at `bbad2f9`. Its paired AOS worktree
+started at `685ee6cc`. Neither the archived private checkout with separable
+reconstructor edits nor the satellite-spot checkout supplied code or tests.
+
+Julia 1.13.5 passed 4,885 package checks including Aqua and the manual
+examples built without warnings. The CPU projected selector includes 225
+checks. The `operators` CUDA selector passed 354 checks including 208 for
+the action with CUDA.jl 6.6.0, KernelAbstractions 0.10.9 and scalar indexing
+disabled on a GeForce RTX 3080, driver 620.70.06. The CPU fit used the same
+command and measurement ordering for both devices. Only action factors and
+the validity mask need to be transferred to the device.
+
+The independent joint fit in `test/projected_action.jl` solves for two
+command and two nuisance coefficients on five valid measurements, with
+off-diagonal noise covariance. The [manual](docs/src/index.md#projected-reconstruction)
+records the SPECULA application check and its limits. A supplemental
+dense comparison used Xoshiro seed 404, 11×24, 24×6 and 12×12 responses
+with a redundant last column, correlated noise, masked rows, zero, one
+or three nuisance columns, both basis conventions and both folding options.
+All 36 fits per precision agreed on retained rank at rtol 10⁻⁴. Maximum
+relative Frobenius discrepancies were 3.65 × 10⁻⁶ or less in Float32 and
+5.16 × 10⁻¹⁵ or less in Float64. See the paired AOS backend validation
+guide for optical checks and timing at fixed shape and varying rank.

@@ -74,6 +74,9 @@ Place input vectors and factors on the same device. The fit uses a thin SVD
 of the supplied examples. Grid and rank intermediates can allocate during
 application. A fixed rank does not imply an optical accuracy guarantee.
 
+See [Projected reconstruction](index.md#Projected-reconstruction) for a
+factored inverse with noise whitening, nuisance rejection and command folding.
+
 ## Misregistration
 
 ```@autodocs

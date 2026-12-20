@@ -136,6 +136,13 @@ fit in calibration coordinates. Independent held-out measurements are needed
 to test registration and optical drift. These allocating CPU methods form dense
 covariances and are intended for cold calibration.
 
+For repeated application, use `prepare(ProjectedAction(rtol=1e-6, folded=true),
+inputs)`. This fits on the CPU and retains two factors and a validity mask.
+Use `Diagonal(noise.variance)` for independent measurements. Pass
+`(inputs, prototype)` with a dense CUDA matrix to place the factors on the
+device. [The worked example](docs/src/index.md#projected-reconstruction)
+covers invalid measurements and the folded command convention.
+
 ### Modal reconstruction
 
 Use named inputs for two matrices of the same size.

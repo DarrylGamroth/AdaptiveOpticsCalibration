@@ -15,6 +15,8 @@ selected_domain = isempty(ARGS) ? nothing : length(ARGS) == 1 ? ARGS[1] :
         join((ACCELERATOR_TEST_DOMAINS..., "operators"), ", "))
 
 if selected_domain in (nothing, "operators")
+    include(joinpath(@__DIR__, "..", "projected_action.jl"))
+    ProjectedActionTests.exercise(CUDA.CuArray)
     include(joinpath(@__DIR__, "..", "operator_calibration.jl"))
     OperatorCalibrationTests.exercise(CUDA.CuArray, CUDA.CUDABackend(),
         CUDA.CUSPARSE.CuSparseMatrixCSR)

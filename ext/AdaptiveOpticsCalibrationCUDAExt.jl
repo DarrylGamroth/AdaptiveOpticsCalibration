@@ -4,6 +4,8 @@ import AdaptiveOpticsCalibration
 import CUDA
 using LinearAlgebra: svd
 
+AdaptiveOpticsCalibration.Reconstructors._projected_device(a::CUDA.CuArray) = CUDA.device(a)
+
 const PhaseRetrieval = AdaptiveOpticsCalibration.PhaseRetrieval
 const Tomography = AdaptiveOpticsCalibration.Tomography
 

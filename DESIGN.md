@@ -465,7 +465,7 @@ an algorithm documents another authority. The current KernelAbstractions
 surface covers structured interaction-matrix estimation, probe-basis
 construction, interaction-matrix stability, complete-image gain sensing, and
 explicit-coordinate von Kármán covariance assembly.
-Reconstructors and DO-CRIME remain on the CPU reference path because their
+Dense reconstructor fits and DO-CRIME remain on the CPU reference path because their
 principal work is dense factorization or solve,
 which should use an established accelerator linear-algebra implementation if
 a measured calibration workflow requires device execution.
@@ -529,3 +529,30 @@ BLAS reduction order. Full dense matrices can use a single multiply.
 differences of each measurement, skipping DC. It needs one order-length
 vector plus the usual staged output. Different reduction orders can change
 rounding and intermediate overflow. The direct decoder remains the reference.
+
+### WP5 projected reconstruction
+
+The dense `ProjectedReconstructor` owns diagnostics. The opt-in
+`Reconstructors.ProjectedAction` prepares a reusable measurement-to-command
+map from the same CPU `ProjectedReconstructorInputs`. D has measurement rows
+per command, C is noise covariance in squared measurement units and N spans
+nuisance measurements. Remove invalid rows first. For active C = LLᵀ,
+reject the span of L⁻¹N using implicit QR reflectors. If E denotes the
+remaining orthonormal columns, W = EᵀL⁻¹ annihilates N and W C Wᵀ = I.
+This differs from whitening the Euclidean complement only by a rotation.
+
+For W D = U Σ Vᵀ, retain σ strictly above rtol times the largest singular
+value of L⁻¹D. The action uses V Σ⁻¹ and WᵀU, with invalid sensor rows
+excluded. A calibration slope basis is first mapped with the unsuppressed
+weighted fit. For command basis B, folding removes its span from the command
+factor using an orthonormal basis of B. This implements (I − B B⁺)R.
+The adjoint reverses the two factors. Rank refers to the fit before folding.
+
+CPU preparation may use dense active covariance and thin SVD factors. No
+full measurement projector, complementary basis, projected covariance,
+reconstruction matrix or folded inverse is required. Repeated applications
+use two matrix-vector products and replaceable vector scratch. Retained
+factor storage scales with rank times the sum of the two dimensions. At
+full rank a single dense inverse can be smaller and faster. Compare against
+the dense product and an independent joint nuisance fit before deployment.
+Place factors explicitly on CPU or CUDA once and keep frame data local.

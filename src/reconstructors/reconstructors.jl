@@ -9,7 +9,7 @@ different scientific meanings.
 module Reconstructors
 
 import LinearAlgebra: mul!
-using LinearAlgebra: Adjoint, I, Diagonal, PosDefException, Symmetric, cholesky, norm, svd
+using LinearAlgebra: Adjoint, I, Diagonal, PosDefException, Symmetric, cholesky, dot, lmul!, norm, qr, svd, svdvals
 import ..InteractionMatrices
 
 import ..AdaptiveOpticsCalibration:
@@ -33,13 +33,14 @@ include("weighted.jl")
 include("svd_inverse.jl")
 include("modal.jl")
 include("projected.jl")
+include("projected_action.jl")
 include("empirical.jl")
 
 export EmpiricalCorrection, SeparableMap
 
 export ModalReconstructor, ModalReconstructorInputs, ModalReconstructorProduct
 export MeasurementNulling
-export ProjectedReconstructor, ProjectedReconstructorInputs, ProjectedReconstructorProduct
+export ProjectedAction, ProjectedReconstructor, ProjectedReconstructorInputs, ProjectedReconstructorProduct
 
 export ReconstructorSpecification
 export MAPReconstructor, MAPReconstructorInputs

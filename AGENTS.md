@@ -126,3 +126,15 @@ separately justified algorithm-specific owner.
   exact identities from approximate model performance.
 - Run CPU and applicable device tests with scalar device indexing disabled.
   Document which products and eigensolves remain dense and where they run.
+
+## Projected reconstruction
+
+- Keep the dense projected product as a reference. Prepare the action from
+  finite CPU calibration inputs. Never form a measurement projector, projected
+  covariance, full reconstructor or folded inverse in the action path.
+- Check the absolute cutoff against the unsuppressed whitened spectrum.
+  Cover correlated noise, masks, rank loss, nuisance rejection and both
+  calibration basis conventions. Compare forward, folded and adjoint actions
+  with independent references on CPU and CUDA with scalar indexing disabled.
+- Measure retained storage and warmed application latency separately from
+  CPU fitting. Check workspace reuse, invalid storage and coefficient aliasing.

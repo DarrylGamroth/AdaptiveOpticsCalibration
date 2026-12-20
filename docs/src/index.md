@@ -86,3 +86,44 @@ then implement either `AOC.process` alone or both storage constructors and
 four-argument `AOC.process!`. Use `nothing` for empty scratch. Verify both
 call forms on identical inputs and again with fresh scratch. Store any
 persistent estimator state separately and pass it explicitly.
+
+## Projected reconstruction
+
+For a fixed validity mask, reject two nuisance directions and
+optionally remove a command direction. In this example the last sensor
+is invalid. Its value never contributes to the reconstructed commands.
+
+```@example calibration
+using LinearAlgebra
+D = [1.0 0; 0 1; 1 1; 2 1; 1 3; 9 8]
+N = [1.0 0; 1 0; 0 1; 0 1; 0 1; 1 1]
+noise = Matrix(Diagonal([1.0, 4, 2, 3, 7, 0]))
+noise[2, 3] = noise[3, 2] = 0.5
+B = reshape([1.0, -2.0], 2, 1)
+data = R.ProjectedReconstructorInputs(D, noise, N;
+    valid=Bool[1, 1, 1, 1, 1, 0], command_modes=B)
+method = R.ProjectedAction(rtol=1e-4, folded=true)
+plan = AOC.prepare(method, data)
+y = AOC.process(plan, [3.0, -2, 1, 4, 5, NaN])
+@assert y ≈ [160 / 39, 80 / 39]
+@assert norm(B' * y) < 1e-12
+y
+```
+
+Preparation takes CPU inputs. Use a `Diagonal` covariance for independent
+noise. To place the action on CUDA, prepare with `(data, prototype)` and a
+dense CuMatrix of the interaction precision. Apply to dense vectors on that
+device. Only the prototype's storage type and device matter. Reuse a separate
+workspace and destination per concurrent invocation. The fit rank precedes
+folding. The map returned by `AOC.reconstructor(plan)` supports `mul!` in
+both directions. The full dense diagnostic product remains available through
+`ProjectedReconstructor`.
+
+CPU SPECULA `Modalrec` at `d36e8d20eb541b5d32341baba696fb295116b399`
+applied a command-by-measurement `Recmat` to these six measurements with
+120 in the excluded row. An independent joint fit of [D N] on the first
+five rows using the inverse noise covariance supplied the two command rows.
+With a zero sixth column it returned (173/39, 18/13) before folding and
+(160/39, 80/39) after subtracting the B component, within 2 × 10⁻¹⁴.
+This checks application and ordering. SPECULA did not perform the projected
+fit or rank selection.
