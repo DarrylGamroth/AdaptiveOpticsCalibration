@@ -171,3 +171,23 @@ separately justified algorithm-specific owner.
 - Retain dense references and explicit opt-in policies. Test Float32/64,
   invalid dimensions, scratch reuse and actual CUDA with scalar access off.
   Report retained arrays, scratch, setup and synchronized repeated timings.
+
+## WP13–18 calibration validation
+
+- Keep all six paths opt-in and preserve the dense and WP7–12 references.
+- WP13 must consume signed pairs once and publish only a complete fit.
+  Compare a fixed probe subspace with batch calibration, including noisy
+  data, truncation, nonuniform amplitudes, interruption and adjoints.
+- WP14 must validate the grid and padding. Compare FFT and direct covariance
+  actions, check the original PCG residual and retain the direct cross fit.
+- WP15 must test diagonal and general linear weights against augmented
+  least squares. Report the normal residual in transformed coordinates.
+- WP16 must test physical directional differences, real adjoints and dense
+  LiFT and EFC parity. Reject unsupported mappings and constrained solves.
+- WP17 must preserve registration field order, units and rank diagnostics.
+  Check streamed QR against full TSVD for full and deficient rank.
+- WP18 must check explicit selection, exclusions, ties, amortization,
+  budgets and that only the selected builder runs.
+- Require focused CPU and real CUDA tests with scalar indexing disabled,
+  independent numerical references, synchronized timings and disclosure
+  of setup, workspace, backend transfers and applicability limits.

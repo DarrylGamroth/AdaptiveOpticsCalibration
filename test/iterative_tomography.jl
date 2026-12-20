@@ -50,6 +50,46 @@ function exercise(device=Array, backend=nothing)
             @test Array(out) == old
         end
 
+        # A gap and unequal dimensions expose wraparound and axis swaps.
+        mask = Bool[1 1 0; 1 0 1]
+        points = findall(mask)
+        coords = Complex{T}[(i[1] + 2im*i[2]) * (1 - 0.1*l) + s*(0.3 + 0.6im)
+            for i in points, s in 1:2, l in 1:2]
+        spec = VonKarmanCrossCovarianceSpecification(coords, fit, T(0.3), T(15), layers)
+        auto = VonKarmanAutoCovarianceSpecification(coords, T(0.3), T(15), layers)
+        matrix = process(prepare(VonKarmanAutoCovariance(), auto), nothing).Cxx
+        Pgrid = T[1 -1 0 0 0 0 0 0; 0 0 0 0 0 1 0 -1; 0 1 0 0 0 0 0 1]
+        function gridspec(cov)
+            VonKarmanTomographySpecification(cov, Pgrid, T[3,4,2];
+                fit_weights=T[0.6,0.4])
+        end
+        opts = (; rtol=T === Float32 ? 5f-5 : 1e-10, max_iterations=24)
+        grid_method = VonKarmanTomography(; opts..., grid_mask=mask, preconditioner_block=2)
+        grid = prepare(grid_method, target(gridspec(spec)))
+        ref = prepare(VonKarmanTomography(; opts...), gridspec(spec))
+        system_grid = Pgrid * matrix * Pgrid' + Diagonal(T[3,4,2])
+        probe_block = T[1,2,-1]
+        expected_block = vcat(system_grid[1:2,1:2] \ probe_block[1:2], -1/system_grid[3,3])
+        @test Array(grid.block_inverse * device(probe_block)) ≈ expected_block rtol=tol
+        @test_throws ArgumentError VonKarmanTomography(; opts..., preconditioner_block=0)
+        wgrid = C.allocate_workspace(grid)
+        probe = T[1, 2, 3, 4, -1, 0, 3, -2]
+        Tomography._fft_covariance!(wgrid.correlated, grid.spectrum, wgrid.fft, device(probe))
+        @test Array(wgrid.correlated) ≈ matrix * probe rtol=tol
+        @test Array(wgrid.correlated) ≈ [378.54241344922224, 381.43137875638985,
+            490.12294407964015, 420.3895296319142, 422.1696854795735, 401.53354172100666,
+            498.28120397985157, 327.66067587799796] rtol=tol
+        slopes = T[0.2, 0.3, -0.1]
+        sol = C.allocate_result(grid)
+        process!(sol, wgrid, grid, device(slopes))
+        @test sol.relative_residual <= opts.rtol
+        @test Array(sol.estimate) ≈ process(ref, slopes).estimate rtol=10tol
+        @test process!(sol, wgrid, grid, device(slopes)) === sol
+        @test_throws ArgumentError VonKarmanTomography(; opts..., radial_samples=10, grid_mask=mask)
+        invalid = copy(coords)
+        invalid[3,2,1] += 0.25
+        badgrid = VonKarmanCrossCovarianceSpecification(invalid, fit, T(0.3), T(15), layers)
+        @test_throws ArgumentError prepare(grid_method, target(gridspec(badgrid)))
         P = T[1 -1 0 0; 0 1 -1 0; 0 0 0.5 1]
         variances = T[3, 4, 2]
         weights = T[0.6, 0.4]

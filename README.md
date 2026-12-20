@@ -64,7 +64,7 @@ result = process(plan, inputs)  # [1.0, -2.0]
 Most plans can also write into an existing result. Use
 `AdaptiveOpticsCalibration.supports_inplace(plan)` to check before reusing storage.
 `ProjectedReconstructor`, `EmpiricalCorrection`, `PairwiseDecode`,
-`PartialKL` and `SlopeNoise` support
+`PartialKL`, `StreamedCorrection`, `StreamingRegistration`, `RepresentationChoice` and `SlopeNoise` support
 only the allocating form.
 Version 0.18.3 adds result reuse for four more plans.
 For `ModalReconstructor`, `MeasurementNulling` and `HeldOutReconstruction`,

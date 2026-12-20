@@ -7,7 +7,7 @@ ordered offsets as physical registrations.
 """
 module Misregistration
 
-using LinearAlgebra: mul!
+using LinearAlgebra: mul!, qr!
 
 import ..AdaptiveOpticsCalibration:
     AbstractCalibrationMethod,
@@ -23,6 +23,8 @@ import ..AdaptiveOpticsCalibration:
 import ..Reconstructors
 
 include("meta_sensitivity_estimate.jl")
+include("streaming.jl")
+export StreamingRegistration
 
 export MetaSensitivityEstimate, MetaSensitivityEstimateSpecification
 export MetaSensitivityEstimateInputs, MetaSensitivityEstimatePlan

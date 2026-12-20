@@ -36,6 +36,11 @@ include("projected.jl")
 include("projected_action.jl")
 include("empirical.jl")
 include("iterative_fit.jl")
+include("streamed.jl")
+include("weighted_fit.jl")
+include("representation.jl")
+
+export StreamedCorrection, WeightedFit, RepresentationChoice
 
 export IterativeFit, ResidualAction
 

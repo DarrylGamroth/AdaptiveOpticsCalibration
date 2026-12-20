@@ -32,7 +32,7 @@ include("linear_steps.jl")
 include("solver.jl")
 include("device_solver.jl")
 include("step.jl")
-export LiFTStep
+export LiFTStep, DirectionalLiFTStep
 
 export AbstractLiFTForwardModel
 export LiFT, LiFTSpecification, LiFTInputs, LiFTPlan, LiFTWorkspace

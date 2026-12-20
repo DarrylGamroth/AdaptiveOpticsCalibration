@@ -102,7 +102,7 @@ statistics needed for extraction. Its three-argument method needs no scratch.
 constructors advertise support for caller-owned results. A plan without
 scratch can return `nothing` from `allocate_workspace`. Allocating-only plans
 specialize `process` directly. These are `ProjectedReconstructor`, `EmpiricalCorrection`, `PairwiseDecode`,
-`PartialKL` and `SlopeNoise`.
+`PartialKL`, `StreamedCorrection`, `StreamingRegistration`, `RepresentationChoice` and `SlopeNoise`.
 
 ### Optical calibration contracts
 
@@ -626,3 +626,38 @@ Use separate workspaces per concurrent solve and immutable borrowed operators.
   correction. Bound the rank explicitly. Apply the low-rank update and
   transpose using reusable intermediate storage. Choose rank from held-out
   wavefront and noise errors, independently of calibration samples.
+
+## WP13–18 operator preparation and acquisition
+
+These explicit alternatives use the same prepare/process interface. Readers
+are synchronous call arguments. A failed cycle cannot publish a partial fit.
+CPU and accelerator execution must agree on order, precision and normalization.
+
+* **WP13.** For known probe columns X = UΣVᵀ and nominal map B including
+  any local correction, accumulate L = Σⱼ (yⱼ − Bxⱼ) V[j,1:r]ᵀ Σᵣ⁻¹,
+  with yⱼ the positive-minus-negative half difference. Return B + LUᵣᵀ.
+  Factor X once. Storage scales with retained response directions and
+  command factors. Truncation selects input directions, not residual energy.
+* **WP14.** Embed stationary guide covariance blocks on a common affine
+  lattice by signed displacements, zero extend missing pupil points, apply
+  linear convolution by FFT and restrict to the original support. Require
+  consistent layer geometry. Support diagonal Jacobi and opt-in block
+  Jacobi over consecutive measurement rows. Keep the direct residual
+  check, direct restart and final cross covariance. No periodic wraparound.
+* **WP15.** For measurement whitening W and command transform B solve
+  min ‖W(DBz − s)‖² + λ²‖z‖², returning a = Bz. MAP uses a prior square
+  root and λ = 1. Stroke regularization uses an inverse metric factor.
+  Require paired adjoints and verify stationarity before publication.
+* **WP16.** Physical maps supply real directional and adjoint products.
+  A LiFT increment uses the weighted rate residual at fixed coefficients.
+  Unconstrained EFC stacks real and imaginary rows, solves against the
+  negative complex field and uses the square root of intensity penalties.
+  The bounded EFC and explicit spectral diagnostics retain dense solvers.
+* **WP17.** Fold each block [Jᵢ ΔDᵢ] into an upper triangle by orthogonal
+  transformations. Compute the small TSVD and offsets on the host,
+  preserving the supplied parameter labels and units. Discard responses
+  after each block. Never square the sensitivity condition number.
+* **WP18.** Resolve a named representation explicitly or minimize setup +
+  uses × application time among eligible candidates under a byte budget
+  and error limit. Costs are supplied for one workload and device. Retain
+  deterministic tie order. Selection and construction occur before use.

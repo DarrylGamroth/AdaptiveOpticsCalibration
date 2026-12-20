@@ -20,6 +20,8 @@ if selected_domain in (nothing, "tomography")
 end
 
 if selected_domain in (nothing, "operators")
+    include(joinpath(@__DIR__, "..", "operator_fits.jl"))
+    OperatorFitTests.exercise(CUDA.CuArray)
     include(joinpath(@__DIR__, "..", "bounded_calibration.jl"))
     BoundedCalibrationTests.exercise(CUDA.CuArray, CUDA.CUSPARSE.CuSparseMatrixCSR)
     include(joinpath(@__DIR__, "..", "projected_action.jl"))

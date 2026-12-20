@@ -114,3 +114,113 @@ AOC.process(hybrid, x)
 The initial empirical fit uses a thin SVD. The reusable action needs an
 output-sized staging vector and a vector the length of the retained rank,
 plus any scratch internal to the provided physical model.
+
+## Acquiring a hybrid correction one pair at a time
+
+For a known command matrix, prepare the truncated command SVD once. The
+reader overwrites a complete response vector for each sign. Supply raw
+responses in the same units as `M*x`. Their half difference already contains
+the command amplitude. A failed read must throw or leave nonfinite data.
+Here a constant bias cancels and the same input directions are retained as
+in the batch example above.
+
+```@example bounded
+stream = AOC.prepare(R.StreamedCorrection(rtol=1e-8, max_rank=1), (M, nothing, X))
+read_signed!(dest, j, sign) = (dest .= 3 .+ sign .* view(Y, :, j))
+corrected = AOC.process(stream, read_signed!)
+@assert corrected * x ≈ AOC.process(hybrid, x)
+size(corrected.left)
+```
+
+The plan owns the probes and singular factors and borrows the response
+and optional local map. It needs three response vectors during acquisition
+and stores a response-by-rank factor. The probe SVD still needs working
+memory. The streaming path is useful when the full response history is
+expensive or unavailable.
+
+## Covariance on a common grid
+
+Pass a host Boolean `grid_mask` to `Tomography.VonKarmanTomography` to
+enable FFT convolution. Each guide's rows follow `findall(grid_mask)`.
+The support must span a plane. Within a layer all guides share the same
+two lattice vectors, with arbitrary translations. Use direct products
+for differing guide rotations. The FFT and radial table are mutually
+exclusive. Preparation computes the spectrum on the host and transfers it
+once. A workspace owns two padded complex grids and FFT plans. Storage of
+the spectrum grows quadratically with guide count.
+
+Use `preconditioner_block=k` to invert consecutive blocks of up to k
+measurement rows during preparation. The default 1 uses the diagonal.
+The sparse block inverse adds storage proportional to k times the
+measurement count. At the full row count the block is dense. The direct
+residual check and cross covariance still incur pairwise costs.
+
+## Weighted MAP and stroke fits
+
+Use a whitening factor W with WᵀW = Cₙ⁻¹, and B with BBᵀ equal to the
+command prior covariance. For MAP with these factors use unit damping.
+For stroke penalty λ²aᵀHa choose BBᵀ = H⁻¹ and damping λ. Positive vectors
+represent diagonal factors. General square factors must supply both
+`mul!` directions. They are borrowed and must remain fixed.
+
+```@example bounded
+W = [1.0, 2.0, 1.0]
+B = [0.5, 2.0]
+weighted = AOC.prepare(R.WeightedFit(rtol=1e-10, max_iterations=12), (M, W, B, b))
+a = AOC.process(weighted, b)
+z = [Diagonal(W)*M*Diagonal(B); I(2)] \ [W .* b; zeros(2)]
+@assert a.commands ≈ B .* z
+a.relative_residual
+```
+
+The solver reports the relative normal residual in the transformed
+coordinates z. It returns physical commands a = Bz.
+
+## Directional optical fits
+
+Provide a zero-argument factory for a matrix with forward and adjoint
+products, using independent scratch per call. Allocate a fresh workspace
+when changing the linearization. The following tiny matrices illustrate
+the row order. AOS can supply operators that propagate a direction by FFT.
+
+```@example bounded
+step = AOC.PhaseRetrieval.DirectionalLiFTStep(rtol=1e-10, max_iterations=12)
+rate = fill(10.0, 3)
+linearized = AOC.prepare(step, (() -> M, rate, ones(3), 2))
+@assert AOC.process(linearized, rate + b).commands ≈ M \ b
+G = complex.(M, reverse(M; dims=1))
+efc = AOC.FocalPlaneWavefrontControl.DirectionalEFC(regularization=0.0,
+    rtol=1e-10, max_iterations=12)
+control = AOC.prepare(efc, (() -> [real(G); imag(G)], zeros(ComplexF64, 3), ones(3), ones(2)))
+@assert AOC.process(control, G * x).commands ≈ -x
+```
+
+LiFT uses positive variances in squared photon-rate units. Unconstrained
+EFC uses a complex target, nonnegative intensity weights and positive
+diagonal stroke penalties. Process the measured field. The increment
+drives the field toward the target. Use the existing dense path for bounds.
+
+## Registration and representation selection
+
+```@example bounded
+MR = AOC.Misregistration
+qrfit = AOC.prepare(MR.StreamingRegistration(), (b, 1, 3, (:x, :y), ("m", "m")))
+blocks = [M b]
+estimate = AOC.process(qrfit, (out, i) -> copyto!(out, view(blocks, i:i, :)))
+@assert MR.parameter_offsets(estimate) ≈ M \ b
+choice = R.RepresentationChoice(uses=8, max_bytes=4096, max_error=1e-6)
+costs = (analytic=(setup=0, apply=4, bytes=32, error=0, backend=:cpu),
+         sampled=(setup=12, apply=1, bytes=48, error=0, backend=:cpu))
+selection = AOC.prepare(choice, (costs, :cpu))
+@assert AOC.process(selection, (analytic=() -> error(), sampled=() -> M)).name == :sampled
+```
+
+Each QR block contains sensitivity columns in the given order, then
+observed minus reference response. The final square factor is copied to
+the host for a small TSVD. The labels and units describe the offsets.
+
+The example costs are illustrative. Supply measurements for the same
+device, precision, geometry and error metric. Use consistent time units
+and account for live workspace in the byte budget. The eligible minimum
+of setup + uses × apply wins, with ties in input order. Set `requested`
+to require a specific eligible candidate. Only its builder runs.

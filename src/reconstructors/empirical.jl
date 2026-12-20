@@ -155,19 +155,14 @@ function process(plan::EmpiricalPlan{T},
     size(X, 1) == n && size(Y) == (m, size(X, 2)) && size(X, 2) > 0 ||
         throw(DimensionMismatch("expected paired model input and output columns"))
     all(isfinite, X) && all(isfinite, Y) || throw(ArgumentError("nonfinite calibration data"))
-    fit = svd(X; full=false)
-    cutoff = plan.rtol * maximum(fit.S)
-    isfinite(cutoff) || throw(ArgumentError("nonfinite calibration spectrum"))
-    retained = min(plan.max_rank, count(>(cutoff), fit.S))
-    retained > 0 || throw(ArgumentError("no retained calibration directions"))
+    directions, Vt, values = _probe_factors(plan, X)
     residual = similar(Y)
     for j in axes(X, 2)
         _apply_model!(view(residual, :, j), plan.model, plan.sparse, view(X, :, j))
     end
     residual .= Y .- residual
-    left = residual * adjoint(fit.Vt[1:retained, :])
-    left ./= reshape(fit.S[1:retained], 1, :)
-    directions = fit.U[:, 1:retained]
+    left = residual * adjoint(Vt)
+    left ./= reshape(values, 1, :)
     all(isfinite, left) && all(isfinite, directions) ||
         throw(ArgumentError("nonfinite empirical correction"))
     return CorrectedMap(plan.model, plan.sparse, left, directions)

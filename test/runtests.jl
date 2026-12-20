@@ -45,3 +45,6 @@ include("operator_calibration.jl")
 OperatorCalibrationTests.exercise(Array, nothing)
 OperatorCalibrationTests.exercise(Array, OperatorCalibrationTests.KA.CPU())
 OperatorCalibrationTests.fast_decoder()
+
+include("operator_fits.jl")
+OperatorFitTests.exercise(Array)

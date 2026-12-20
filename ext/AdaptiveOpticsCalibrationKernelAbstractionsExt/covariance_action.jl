@@ -68,9 +68,13 @@ function AOC.prepare(method::Tomography.VonKarmanTomography,
     action = AOC.prepare(Tomography.VonKarmanAction(),
         AOC.KernelExecution(spec.covariance, backend; workgroup_size=execution.workgroup_size))
     projection = Tomography._place_projection(backend, host.projection)
+    spectrum = isnothing(host.spectrum) ? nothing :
+        map(a -> copy_to_backend(backend, a), host.spectrum)
     plan = Tomography.IterativeTomographyPlan(action.geometry, projection,
         copy_to_backend(backend, host.variance), copy_to_backend(backend, host.inverse_diagonal),
         copy_to_backend(backend, host.fit_weights), copy_to_backend(backend, host.table),
+        spectrum, isnothing(host.block_inverse) ? nothing :
+            Tomography._place_projection(backend, host.block_inverse),
         host.output_scale,
         host.rtol, host.max_iterations)
     KernelAbstractions.synchronize(backend)

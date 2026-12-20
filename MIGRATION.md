@@ -231,3 +231,66 @@ The `operators` and `tomography` selectors of `test/cuda/runtests.jl`
 passed 825 checks on an RTX 3080 with scalar indexing disabled.
 The AOS backend validation guide records paired commands, physical checks
 and synchronized benchmarks.
+
+## WP13–18 operator validation
+
+Development started on `codex/wp13-18` from clean paired public worktrees
+`wp-calibration/AdaptiveOpticsCalibration` at
+`f0ac9dd9de293235a28e1e3656ec2943908c5c25` and
+`wp-calibration/AdaptiveOpticsSim.jl` at
+`404d96790a8fd2bfbfd57095031ae846ede6c4ba`. These are additional
+calibration methods and simulation adapters. Existing dense paths remain.
+
+The Float64 references in `test/operator_fits.jl` and
+`test/iterative_tomography.jl` use the local SPECULA revision
+`d36e8d20eb541b5d32341baba696fb295116b399` with `specula.init(-1, 0)`.
+The Julia tests compare both precisions. The numerical inputs D, X, b,
+weights and command transforms below use the arrays in those fixtures.
+
+* **WP13.** Add the known local term 0.1 at row 1, column 2 of D.
+  Form the signed half difference with additive bias 3, the rank-one
+  perturbation and column-major sinusoidal noise. Use NumPy's thin SVD
+  of X to retain two input directions. Applying the resulting map through
+  SPECULA `Recmat` and `Modalrec` to (0.4, 0.3, −0.5) gave
+  (1.066550, 0.981859, −0.445116, 1.318251, 0.672931). The two-direction
+  test caught a broadcast mismatch during the batch refactor. Restoring
+  the original column scaling of the 5×2 factor by the corresponding
+  inverse singular values fixed it. The streamed and batch
+  forward and adjoint products now agree. SPECULA checks the application.
+* **WP14.** Sum `InfinitePhaseScreen.phase_covariance` with r₀ = 0.3 m,
+  L₀ = 15 m and weights (0.25, 0.75). The two layer scales are 0.9 and
+  0.8. Each guide s translates the masked (row, 2 × column) locations
+  by s × (0.3, 0.6) m using one-based indices. The eight-row probe
+  product begins (378.542413, 381.431379) and ends at 327.660676.
+  Julia checks the full vector, block inverse and direct solve separately.
+* **WP15.** Apply `Intmat.pseudo_invert` to [WDB; 0.25 I] with [Wb; 0],
+  then multiply by B. The diagonal case gave (−1.953887, 3.841406,
+  2.739907). The nondiagonal case gave (−1.927939, 3.436886, 2.815163).
+  The dense Julia references use Cₙ = (WᵀW)⁻¹, Cₐ = BBᵀ, MAP prior
+  weight 0.25² and stroke metric Cₐ⁻¹ with Tikhonov scale 0.25.
+* **WP16.** `Lift.computeReconstructor` and `Lift.applyReconstructor`
+  with D, variances (1, 2, 4, 3, 1) and residual b gave (−0.624506,
+  1.731225, 1.403162). For EFC use `Intmat.pseudo_invert` on real
+  then imaginary rows scaled by square-root intensity weights, augmented
+  by half the square-root stroke diagonal. The target minus measured
+  field gave (0.224189, −1.177084, −0.552531). AOS checks real adjoints,
+  finite differences and the sign of the physical field correction.
+* **WP17.** `Intmat.pseudo_invert(D)` applied to b gave offsets
+  (−1.125 m, 2.267857 m, 1.375 degrees). Separate Julia tests check a
+  deficient sensitivity matrix and a physically displaced mirror.
+* **WP18.** The selection rule has no SPECULA counterpart. Tests exercise
+  eligibility, explicit requests, invalid data, deterministic ties,
+  amortized cost and construction of only the selected representation.
+
+SPECULA supplied CPU products and dense solves. It did not validate the
+stream readers, FFT implementation, iterative convergence, QR updates,
+physical propagation or GPU execution.
+
+On Linux x86-64 with Julia 1.13.5, the complete `Pkg.test()` run
+passed 5,558 checks including Aqua and KernelAbstractions CPU. The
+Documenter build ran the examples in `docs/src/bounded.md` successfully.
+In the paired environment the `operators` and `tomography` selectors
+of `test/cuda/runtests.jl` passed 960 checks on a GeForce RTX 3080 with
+CUDA.jl 6.6.0, KernelAbstractions 0.10.9 and scalar indexing disabled.
+The AOS `docs/backend-validation-guide.md` records the paired commands
+and the synchronized measurements from `benchmarks/operator_fits.jl`.

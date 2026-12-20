@@ -29,6 +29,8 @@ import ..AdaptiveOpticsCalibration:
 include("covariance_reconstructor.jl")
 include("von_karman_covariance.jl")
 include("covariance_action.jl")
+import FFTW
+include("lattice.jl")
 include("iterative.jl")
 
 export VonKarmanAction, VonKarmanTomography, VonKarmanTomographySpecification

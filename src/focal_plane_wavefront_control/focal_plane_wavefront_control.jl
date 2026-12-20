@@ -5,7 +5,8 @@ adoption belong to the caller.
 """
 module FocalPlaneWavefrontControl
 
-using LinearAlgebra: mul!, svd!, adjoint, norm
+import ..Reconstructors
+using LinearAlgebra: Diagonal, mul!, svd!, adjoint, norm
 
 import ..AdaptiveOpticsCalibration: AbstractCalibrationMethod, AbstractCalibrationPlan,
     _any_cross_alias, _any_pair_alias, _checked_extent, _require_cpu_arrays,
@@ -16,5 +17,7 @@ export ElectricFieldConjugation, EFCSpecification, EFCInputs, EFCProduct
 
 include("pairwise_probing.jl")
 include("electric_field_conjugation.jl")
+include("directional.jl")
+export DirectionalEFC
 
 end

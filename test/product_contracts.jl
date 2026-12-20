@@ -29,6 +29,7 @@ end
     allocating = Set((
         Reconstructors.EmpiricalPlan, Reconstructors.ProjectedPlan, ShackHartmann.SlopeNoisePlan,
         IM.PairwisePlan, ModalBases.PartialKLPlan,
+        Reconstructors.StreamedPlan, Reconstructors.ChoicePlan, AOC.Misregistration.RegistrationPlan,
     ))
     families = Set{Type}()
     for name in names(AOC)

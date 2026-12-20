@@ -1,5 +1,6 @@
 """
-    VonKarmanTomography(; rtol, max_iterations, radial_samples=0)
+    VonKarmanTomography(; rtol, max_iterations, radial_samples=0, grid_mask=nothing,
+                        preconditioner_block=1)
 
 Select a zero-start Jacobi-preconditioned conjugate gradient solve for one
 measurement vector. Require a positive iteration limit and 0 < rtol < 1.
@@ -8,18 +9,32 @@ Nonfinite values, loss of positive definiteness or exhaustion throw before
 publication. No dense inverse or fallback is constructed. Set radial_samples ≥ 2 for
 linear interpolation of a scalar radial table in the initial Krylov solve.
 Acceptance always uses direct covariance and a failed check restarts with
-the direct evaluator. Zero disables the table.
+the direct evaluator. Zero disables the table. Alternatively provide a
+host Boolean grid_mask in guide sample order for padded FFT convolution
+on a common affine layer lattice. Incompatible geometry is rejected.
+Set preconditioner_block > 1 for exact block Jacobi on consecutive
+measurement rows. Setup evaluates only the selected diagonal blocks.
 """
 struct VonKarmanTomography{T<:AbstractFloat} <: AbstractCalibrationMethod
     rtol::T
     max_iterations::Int
     radial_samples::Int
-    function VonKarmanTomography(; rtol::T, max_iterations::Integer, radial_samples::Integer=0) where {T<:AbstractFloat}
+    grid_mask::Union{Nothing,BitMatrix}
+    preconditioner_block::Int
+    function VonKarmanTomography(; rtol::T, max_iterations::Integer, radial_samples::Integer=0,
+            grid_mask::Union{Nothing,AbstractMatrix{Bool}}=nothing,
+            preconditioner_block::Integer=1) where {T<:AbstractFloat}
         zero(T) < rtol < one(T) || throw(ArgumentError("rtol must lie in (0,1)"))
         max_iterations > 0 || throw(ArgumentError("positive iteration limit required"))
         (radial_samples == 0 || 2 <= radial_samples < typemax(Int)) ||
             throw(ArgumentError("expected zero or at least two radial samples"))
-        return new{T}(rtol, Int(max_iterations), Int(radial_samples))
+        if !isnothing(grid_mask)
+            _require_cpu_arrays(grid_mask)
+            iszero(radial_samples) || throw(ArgumentError("choose either FFT or radial table"))
+        end
+        mask = isnothing(grid_mask) ? nothing : BitMatrix(grid_mask)
+        preconditioner_block > 0 || throw(ArgumentError("positive block size required"))
+        return new{T}(rtol, Int(max_iterations), Int(radial_samples), mask, Int(preconditioner_block))
     end
 end
 
@@ -53,13 +68,15 @@ function VonKarmanTomographySpecification(covariance::VonKarmanCrossCovarianceSp
         fit_weights, output_scale)
 end
 
-struct IterativeTomographyPlan{T,G,P,V<:AbstractVector{T}} <: AbstractCalibrationPlan
+struct IterativeTomographyPlan{T,G,P,V<:AbstractVector{T},F,B} <: AbstractCalibrationPlan
     geometry::G
     projection::P
     variance::V
     inverse_diagonal::V
     fit_weights::V
     table::V
+    spectrum::F
+    block_inverse::B
     output_scale::T
     rtol::T
     max_iterations::Int
@@ -85,16 +102,7 @@ _projection_values(P::SparseMatrixCSC) = nonzeros(P)
 # Only pairs within one measurement row contribute to its signal variance.
 function _signal_diagonal(g, P)
     rows = sparse(transpose(P))
-    indices, values = rowvals(rows), nonzeros(rows)
-    signal = Vector{eltype(P)}(undef, size(P, 1))
-    for i in eachindex(signal)
-        total = zero(eltype(P))
-        for j in nzrange(rows, i), k in nzrange(rows, i)
-            total += values[j] * values[k] *
-                _covariance_entry(g, indices[j], indices[k], Val(:auto))
-        end
-        signal[i] = total
-    end
+    signal = [_measurement_covariance(g, rows, i, i) for i in axes(P, 1)]
     all(isfinite, signal) || throw(ArgumentError("nonfinite projected signal variance"))
     return signal
 end
@@ -131,7 +139,9 @@ function prepare(method::VonKarmanTomography, spec::VonKarmanTomographySpecifica
     all(v -> isfinite(v) && v > zero(T), inverse_diagonal) ||
         throw(ArgumentError("invalid Jacobi preconditioner"))
     return IterativeTomographyPlan(g, copy(P), variance, inverse_diagonal,
-        weights, _radial_table(g, method.radial_samples), scale, rtol, method.max_iterations)
+        weights, _radial_table(g, method.radial_samples), _grid_spectrum(g, method.grid_mask),
+        _block_inverse(g, P, variance, method.preconditioner_block),
+        scale, rtol, method.max_iterations)
 end
 
 function allocate_result(p::IterativeTomographyPlan{T}) where {T}
@@ -142,10 +152,11 @@ end
 function allocate_workspace(p::IterativeTomographyPlan)
     g = p.geometry
     v = p.variance
-    return (solution=similar(v), residual=similar(v), direction=similar(v),
+    work = (solution=similar(v), residual=similar(v), direction=similar(v),
         image=similar(v), preconditioned=similar(v), phase=similar(v, _guide_count(g)),
         correlated=similar(v, _guide_count(g)), cross=similar(v, _fit_count(g)),
         candidate=similar(v, size(g.fit_coordinates, 1)))
+    return isnothing(p.spectrum) ? work : (; work..., fft=_fft_workspace(p.spectrum))
 end
 
 function _radial_table(g, count)
@@ -193,9 +204,11 @@ function _tabulated_mul!(y, g, x, table)
     return y
 end
 
-function _system_mul!(w, p, x, tabulate=false)
+function _system_mul!(w, p, x, accelerate=false)
     mul!(w.phase, p.projection', x)
-    if tabulate
+    if accelerate && !isnothing(p.spectrum)
+        _fft_covariance!(w.correlated, p.spectrum, w.fft, w.phase)
+    elseif accelerate
         _tabulated_mul!(w.correlated, p.geometry, w.phase, p.table)
     else
         _covariance_mul!(w.correlated, p.geometry, w.phase, Val(:auto))
@@ -220,9 +233,13 @@ function _solve_tomography!(w, p, b)
     iszero(rhs) && return 0, zero(T)
     copyto!(w.residual, b)
     previous = zero(T)
-    tabulate = !isempty(p.table)
+    accelerate = !isempty(p.table) || !isnothing(p.spectrum)
     for iteration in 1:p.max_iterations
-        @. w.preconditioned = p.inverse_diagonal * w.residual
+        if isnothing(p.block_inverse)
+            @. w.preconditioned = p.inverse_diagonal * w.residual
+        else
+            mul!(w.preconditioned, p.block_inverse, w.residual)
+        end
         rho = _positive_inner_product(w.residual, w.preconditioned)
         if iszero(previous)
             copyto!(w.direction, w.preconditioned)
@@ -230,11 +247,11 @@ function _solve_tomography!(w, p, b)
             beta = rho / previous
             @. w.direction = w.preconditioned + beta * w.direction
         end
-        _system_mul!(w, p, w.direction, tabulate)
+        _system_mul!(w, p, w.direction, accelerate)
         curvature = dot(w.direction, w.image)
-        # Interpolation may spoil positive definiteness. Skip an unsafe
+        # Approximation or roundoff may spoil positive definiteness. Skip an unsafe
         # step and use the same exact residual check and restart as below.
-        breakdown = tabulate && !(isfinite(curvature) && curvature > zero(T))
+        breakdown = accelerate && !(isfinite(curvature) && curvature > zero(T))
         if !breakdown
             isfinite(curvature) && curvature > zero(T) ||
                 throw(ArgumentError("tomography PCG lost positive definiteness or precision"))
@@ -251,7 +268,7 @@ function _solve_tomography!(w, p, b)
             relative <= p.rtol && return iteration, relative
             iteration == p.max_iterations && throw(ArgumentError(
                 "tomography failed to converge in $iteration iterations (residual $relative)"))
-            tabulate = false
+            accelerate = false
             # Restart after replacing the recursive residual.
             previous = zero(T)
         end
@@ -265,9 +282,19 @@ function process!(result::TomographyEstimate, w::NamedTuple, p::IterativeTomogra
     f = size(g.fit_coordinates, 1)
     retained = (_geometry_arrays(g)..., _projection_values(p.projection), p.variance,
         p.inverse_diagonal, p.fit_weights, p.table)
+    if !isnothing(p.block_inverse)
+        retained = (retained..., _projection_values(p.block_inverse))
+    end
     buffers = (result.estimate, b, w.solution, w.residual, w.direction, w.image,
         w.preconditioned, w.phase, w.correlated, w.cross, w.candidate)
+    if !isnothing(p.spectrum)
+        retained = (retained..., p.spectrum.kernel, p.spectrum.indices)
+    end
     _check_vectors(g, buffers, (f, m, m, m, m, m, m, n, n, _fit_count(g), f), retained)
+    if !isnothing(p.spectrum)
+        scratch = (w.fft.input, w.fft.output)
+        (_any_pair_alias(scratch) || _any_cross_alias(scratch, (buffers..., retained...))) && throw(ArgumentError("FFT scratch overlap"))
+    end
     iterations, residual = _solve_tomography!(w, p, b)
     mul!(w.phase, p.projection', w.solution)
     _covariance_mul!(w.cross, g, w.phase, Val(:cross))

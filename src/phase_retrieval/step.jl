@@ -106,3 +106,30 @@ function process!(result::Reconstructors.FitEstimate, w::NamedTuple, p::StepPlan
     result.relative_residual = relative
     return result
 end
+
+"""
+    DirectionalLiFTStep(; rtol, max_iterations, damping=0)
+
+Prepare with (response, prediction, variance, modes). A zero-argument
+response builder supplies an independent real rate Jacobian operator per
+workspace with one column per selected mode. Process a physical photon-rate
+image. Return a single weighted Gauss–Newton increment in metres in
+commands, preserving the selected order. Reprepare after changing the point.
+"""
+struct DirectionalLiFTStep{M} <: AbstractCalibrationMethod
+    method::M
+end
+DirectionalLiFTStep(; rtol, max_iterations, damping=0) =
+    DirectionalLiFTStep(Reconstructors.WeightedFit(; rtol, max_iterations, damping))
+
+function prepare(method::DirectionalLiFTStep, (response, prediction, variance, modes)::Tuple{
+        Any,A,A,Integer}) where {T<:Union{Float32,Float64},A<:AbstractArray{T}}
+    Base.require_one_based_indexing(prediction, variance)
+    axes(prediction) == axes(variance) && !isempty(prediction) && modes > 0 ||
+        throw(DimensionMismatch("directional LiFT dimensions"))
+    all(x -> isfinite(x) && x >= 0, prediction) && all(x -> isfinite(x) && x > 0, variance) ||
+        throw(ArgumentError("invalid rates or variances"))
+    transform = fill!(similar(prediction, T, Int(modes)), one(T))
+    return Reconstructors.OpticalFitPlan(response, method.method, copy(prediction),
+        inv.(sqrt.(vec(variance))), transform)
+end
