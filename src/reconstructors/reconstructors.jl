@@ -10,6 +10,7 @@ module Reconstructors
 
 import LinearAlgebra: mul!
 using LinearAlgebra: Adjoint, I, Diagonal, PosDefException, Symmetric, cholesky, dot, lmul!, norm, qr, svd, svdvals
+using LinearAlgebra: UpperTriangular, eigen!, issuccess, issymmetric, normalize!, opnorm, qr!, rank
 import ..InteractionMatrices
 
 import ..AdaptiveOpticsCalibration:
@@ -39,6 +40,9 @@ include("iterative_fit.jl")
 include("streamed.jl")
 include("weighted_fit.jl")
 include("representation.jl")
+include("separable.jl")
+
+export SeparableReconstructor, SeparableGrid, SeparableMetric
 
 export StreamedCorrection, WeightedFit, RepresentationChoice
 

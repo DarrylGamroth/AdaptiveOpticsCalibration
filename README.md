@@ -101,6 +101,13 @@ demonstrates matrix-free Gram application and a calibrated separable map.
 For CPU Hadamard decoding, pass `InteractionMatrices.FastHadamardWorkspace(plan)`
 to the four-argument `process!` to opt into butterfly summation.
 
+### Separable reconstruction
+
+[Fit a calibrated inverse](docs/SEPARABLE.md) to registered sensor and actuator
+grids with sparse and protected low-rank corrections. The bare grid fit is
+allocating only. The noise- and influence-weighted fit supports result reuse.
+Both run offline on the CPU.
+
 ### Weighted reconstruction with rejected measurement modes
 
 For centroid measurements in interleaved x,y order, use

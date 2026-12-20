@@ -28,6 +28,7 @@ end
 @testset "Every plan advertises a complete execution interface" begin
     allocating = Set((
         Reconstructors.EmpiricalPlan, Reconstructors.ProjectedPlan, ShackHartmann.SlopeNoisePlan,
+        Reconstructors.SeparablePlan,
         IM.PairwisePlan, ModalBases.PartialKLPlan,
         Reconstructors.StreamedPlan, Reconstructors.ChoicePlan, AOC.Misregistration.RegistrationPlan,
     ))

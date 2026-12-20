@@ -487,6 +487,11 @@ surfaces. Profiles locate and explain work; focused benchmarks and allocation
 measurements enforce regression budgets. CUDA and AMDGPU evidence is separate:
 one backend's result does not qualify the other.
 
+A `SeparableReconstructor` prepared with a bare `SeparableGrid` allocates
+its result. With a `SeparableMetric` the coefficient precision and protected
+dimension are known during preparation, so the caller can reuse the result.
+Both forms can allocate dense intermediate matrices during fitting.
+
 ## Operator-based calibration
 
 A real map M has sample rows and command columns. It provides dimensions,
