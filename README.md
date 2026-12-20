@@ -447,7 +447,7 @@ following families, with additional accelerator targets noted below:
   against frozen AOS parity; and
 - CPU meta-sensitivity misregistration estimation, explicit-coordinate
   von Kármán tomography covariance assembly with an optional KA backend,
-  and CPU tomography covariance reconstruction.
+  and dense or matrix-free tomography on CPU and CUDA.
 
 For `Cxx` or `Cox` on a KA backend, pass already transformed, one-based host
 coordinates and host layer weights through
@@ -455,9 +455,15 @@ coordinates and host layer weights through
 them into owned backend storage. The covariance product stays on that backend;
 `process!` synchronizes and publishes it only after a finite-candidate check.
 The CPU path uses `SpecialFunctions.besselk` as its reference, while the KA
-path uses the AOS scalar approximation from revision `b4d2da2`. This path
-does not derive optical geometry, perform fit-source weighting or a GPU solve,
-or claim graph capture or zero allocation.
+path uses the AOS scalar approximation from revision `b4d2da2`. These assembly methods accept externally
+transformed geometry.
+
+For a single vector, use [matrix-free tomography](docs/src/tomography.md).
+`Tomography.VonKarmanAction` applies the covariance or its adjoint.
+`Tomography.VonKarmanTomography` computes a weighted fit by bounded PCG,
+with strictly positive diagonal noise and explicit tolerance. The projection
+may be a sparse gradient or a dense measured response. CUDA synchronizes
+for scalar reductions. There is no graph capture or zero-allocation guarantee.
 
 Soft-real-time callers can update reference and covariance state on associated
 samples or process fixed observation windows on a calibration worker. Use an
@@ -483,5 +489,5 @@ sharpening contracts, corrected defects and validation limits.
 The CUDA and AMDGPU test entry points accept one domain selector. Without an
 argument, they run the full accelerator suite. For example,
 `julia --startup-file=no --project=test/cuda test/cuda/runtests.jl tomography`
-runs both tomography covariance testsets. Available selectors are `tomography`, `gain`, `structured`,
+runs covariance assembly, dense reconstruction and matrix-free tests. Available selectors are `tomography`, `gain`, `structured`,
 `probes`, `stability`, and `lift`.

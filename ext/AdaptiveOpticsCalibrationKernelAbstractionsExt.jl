@@ -21,6 +21,7 @@ include("AdaptiveOpticsCalibrationKernelAbstractionsExt/interaction_matrix_stabi
 include("AdaptiveOpticsCalibrationKernelAbstractionsExt/phase_retrieval.jl")
 include("AdaptiveOpticsCalibrationKernelAbstractionsExt/gain_sensing.jl")
 include("AdaptiveOpticsCalibrationKernelAbstractionsExt/von_karman_covariance.jl")
+include("AdaptiveOpticsCalibrationKernelAbstractionsExt/covariance_action.jl")
 include("AdaptiveOpticsCalibrationKernelAbstractionsExt/covariance_reconstructor.jl")
 
 end

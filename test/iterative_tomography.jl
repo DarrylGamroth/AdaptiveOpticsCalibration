@@ -1,0 +1,151 @@
+module IterativeTomographyTests
+
+using AdaptiveOpticsCalibration
+using AdaptiveOpticsCalibration.Tomography
+import AdaptiveOpticsCalibration as C
+import KernelAbstractions as KA
+using LinearAlgebra, SparseArrays, Test
+
+function exercise(device=Array, backend=nothing)
+    target(s) = isnothing(backend) ? s : KernelExecution(s, backend; workgroup_size=64)
+    @testset "Matrix-free covariance and tomography $T" for T in (Float32, Float64)
+        guide = reshape(Complex{T}[0, 1, 1im, 2, 0.3im, 1, 0.5im, 2+1im], 2, 2, 2)
+        fit = reshape(Complex{T}[0, 1, 2, 1im, 3im, 2im, 1, 0.2, 0.4, 0.3im, 0.5, 3], 3, 2, 2)
+        layers = T[0.25, 0.75]
+        a = VonKarmanAutoCovarianceSpecification(guide, T(0.3), T(15), layers)
+        c = VonKarmanCrossCovarianceSpecification(guide, fit, T(0.3), T(15), layers)
+        Cxx = process(prepare(VonKarmanAutoCovariance(), a), nothing).Cxx
+        Cox = process(prepare(VonKarmanCrossCovariance(), c), nothing).Cox
+        tol = T === Float32 ? 2f-5 : 2e-7
+        if !isnothing(backend)
+            # Three lanes share four columns, so one lane must reduce two pairs.
+            narrow = prepare(VonKarmanAction(), KernelExecution(c, backend; workgroup_size=3))
+            probe = T[1, 2, -1, 3]
+            @test Array(process(narrow, device(probe))) ≈ reshape(Cox, 6, 4) * probe rtol=tol
+        end
+        for (spec, matrix) in ((a, Cxx), (c, reshape(Cox, 6, 4)))
+            plan = prepare(VonKarmanAction(), target(spec))
+            x = T[1, -2, 3, 0.5]
+            y = T.(1:size(matrix, 1))
+            dx, dy = device(x), device(y)
+            @test C.supports_inplace(plan)
+            @test size(plan) == size(matrix)
+            @test size(plan') == reverse(size(matrix))
+            @test eltype(plan) == T
+            out = C.allocate_result(plan)
+            scratch = C.allocate_workspace(plan)
+            fill!(out, T(NaN))
+            fill!(scratch, T(NaN))
+            @test process!(out, scratch, plan, dx) === out
+            @test out isa typeof(dx)
+            @test Array(out) ≈ matrix * x rtol=tol
+            @test Array(mul!(out, plan, dx)) ≈ matrix * x rtol=tol
+            adj = process(plan', dy)
+            @test Array(adj) ≈ matrix' * y rtol=tol
+            @test dot(Array(out), y) ≈ dot(x, Array(adj)) rtol=tol
+            old = Array(out)
+            @test_throws ArgumentError process!(out, out, plan, dx)
+            @test_throws ArgumentError process!(out, plan, device(fill(T(NaN), 4)))
+            @test_throws DimensionMismatch process!(out, plan, device(ones(T, 3)))
+            @test Array(out) == old
+        end
+
+        P = T[1 -1 0 0; 0 1 -1 0; 0 0 0.5 1]
+        variances = T[3, 4, 2]
+        weights = T[0.6, 0.4]
+        scale = T(0.25)
+        noise = Diagonal(variances)
+        system = P * Cxx * P' + noise
+        mean_cross = weights[1] * Cox[1, :, :] + weights[2] * Cox[2, :, :]
+        rhs = T[1, -2, 0.3]
+        expected = scale * mean_cross * P' * (system \ rhs)
+        rtol = T === Float32 ? 2f-5 : 1e-10
+        if T === Float64
+            # SPECULA InfinitePhaseScreen covariance and Modalrec, see MIGRATION.md.
+            @test expected ≈ [0.03891713721712279, 0.04231033327102076,
+                0.0011102049366570122] atol=2e-14
+        end
+        method = VonKarmanTomography(; rtol, max_iterations=16)
+        for projection in (P, sparse(P))
+            spec = VonKarmanTomographySpecification(c, projection, variances;
+                fit_weights=weights, output_scale=scale)
+            plan = prepare(method, target(spec))
+            @test C.supports_inplace(plan)
+            @test Array(plan.inverse_diagonal) ≈ inv.(diag(system)) rtol=tol
+            @test plan.variance isa typeof(device(variances))
+            @test !Base.mightalias(plan.variance, variances)
+            b = device(rhs)
+            result = process(plan, b)
+            @test result.estimate isa typeof(b)
+            @test 0 < result.iterations <= method.max_iterations
+            @test result.relative_residual <= rtol
+            error_bound = T === Float32 ? 2f-4 : 2e-6
+            @test Array(result.estimate) ≈ expected rtol=error_bound
+            w = C.allocate_workspace(plan)
+            foreach(v -> fill!(v, T(NaN)), w)
+            fill!(result.estimate, T(NaN))
+            @test process!(result, w, plan, b) === result
+            @test Array(result.estimate) ≈ expected rtol=error_bound
+            @test norm(system * Array(w.solution) - rhs) / norm(rhs) <= error_bound
+            saved = (Array(result.estimate), result.iterations, result.relative_residual)
+            short = prepare(VonKarmanTomography(; rtol, max_iterations=1), target(spec))
+            @test_throws ArgumentError process!(result, w, short, b)
+            @test_throws ArgumentError process!(result, w, plan, device(fill(T(Inf), 3)))
+            @test_throws ArgumentError process!(result, w, plan, plan.variance)
+            @test_throws ArgumentError process!(result, (; w..., residual=b), plan, b)
+            @test_throws DimensionMismatch process!(result, plan, device(ones(T, 2)))
+            @test_throws ArgumentError process!(result, plan, device(ones(Int, 3)))
+            if device !== Array
+                @test_throws ArgumentError process!(result, plan, rhs)
+            end
+            @test (Array(result.estimate), result.iterations, result.relative_residual) == saved
+            @test process!(result, w, plan, device(zeros(T, 3))) === result
+            @test iszero(result.iterations) && iszero(result.relative_residual)
+            @test all(iszero, Array(result.estimate))
+            @test Array(process!(result, plan, b).estimate) ≈ expected rtol=error_bound
+        end
+    end
+end
+
+function boundaries()
+    @testset "Tomography limits and storage ownership" begin
+        g = zeros(ComplexF64, 2, 1, 1)
+        c = VonKarmanCrossCovarianceSpecification(g, g, 0.2, 25.0, [1.0])
+        method = VonKarmanTomography(rtol=1e-9, max_iterations=5)
+        P = [1.0 -1; 1 -1]
+        v = [1.0, 2.0]
+        build(; projection=P, noise=v, weights=[1.0], scale=1.0) = prepare(method,
+            VonKarmanTomographySpecification(c, projection, noise;
+                fit_weights=weights, output_scale=scale))
+        @test_throws ArgumentError VonKarmanTomography(rtol=1.0, max_iterations=1)
+        @test_throws ArgumentError VonKarmanTomography(rtol=1e-3, max_iterations=0)
+        @test_throws ArgumentError build(noise=[1.0, 0.0])
+        @test_throws ArgumentError build(weights=[0.5])
+        @test_throws ArgumentError build(projection=fill(NaN, 2, 2))
+        @test_throws ArgumentError build(scale=Inf)
+        @test_throws DimensionMismatch build(projection=ones(2, 3))
+        @test_throws DimensionMismatch build(weights=[0.5, 0.5])
+        @test_throws DimensionMismatch build(noise=ones(3))
+        # Even identity projection must not produce a stored phase covariance.
+        n = 1024
+        coordinates = reshape(ComplexF64.(1:n), n, 1, 1)
+        large = VonKarmanCrossCovarianceSpecification(coordinates, coordinates,
+            0.2, 25.0, [1.0])
+        compact = prepare(method, VonKarmanTomographySpecification(large,
+            spdiagm(ones(n)), ones(n); fit_weights=[1.0]))
+        @test issparse(compact.projection)
+        @test Base.summarysize((compact, C.allocate_workspace(compact))) < 256 * n
+
+        plan = build()
+        g[1] = NaN
+        fill!(P, NaN)
+        fill!(v, NaN)
+        # Both rows annihilate the common phase. Jacobi is exact.
+        result = process(plan, [2.0, -3.0])
+        @test result.iterations == 1
+        @test iszero(result.relative_residual)
+        @test iszero(result.estimate)
+    end
+end
+
+end

@@ -1,20 +1,25 @@
 """
     Tomography
 
-Cold preparation of explicit-array tomographic covariance products. This
+Tomographic covariance assembly, actions and bounded numerical solves. This
 module accepts already ordered, consistently scaled numerical arrays; it does
 not derive physical geometry, convert wavelengths, reorder slopes, fit a DM,
-or apply a reconstructor to per-frame measurements.
+or own the frame loop.
 """
 module Tomography
 
-using LinearAlgebra: Hermitian, cholesky, issuccess, lu, norm
+import LinearAlgebra: mul!
+using LinearAlgebra: Hermitian, cholesky, dot, issuccess, lu, norm
+using SparseArrays: SparseMatrixCSC, nonzeros, nzrange, rowvals, sparse
 using SpecialFunctions: besselk, gamma
 
 import ..AdaptiveOpticsCalibration:
     AbstractCalibrationMethod,
     AbstractCalibrationPlan,
     _checked_extent,
+    _require_cpu_arrays,
+    _any_pair_alias,
+    _any_cross_alias,
     allocate_result,
     allocate_workspace,
     reconstructor,
@@ -23,6 +28,11 @@ import ..AdaptiveOpticsCalibration:
 
 include("covariance_reconstructor.jl")
 include("von_karman_covariance.jl")
+include("covariance_action.jl")
+include("iterative.jl")
+
+export VonKarmanAction, VonKarmanTomography, VonKarmanTomographySpecification
+export TomographyEstimate
 
 export CovarianceReconstructor
 export CovarianceReconstructorSpecification, CovarianceReconstructorInputs

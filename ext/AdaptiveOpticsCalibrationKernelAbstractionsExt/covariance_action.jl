@@ -1,0 +1,76 @@
+using KernelAbstractions: @groupsize, @localmem, @synchronize, @uniform
+
+# One whole workgroup reduces one row. Empty lanes contribute zero and
+# participate in all barriers, including when the group exceeds the row.
+@kernel function _covariance_action_kernel!(y, @Const(x), @Const(guide), @Const(fit),
+        @Const(weights), constant, zero_covariance, inverse_scale, coefficients, kind)
+    width = @uniform prod(@groupsize())
+    i = @index(Group, Linear)
+    lane = @index(Local, Linear)
+    partial = @localmem eltype(y) (width,)
+    total = zero(eltype(y))
+    @inbounds for j in lane:width:length(x)
+        value = zero(eltype(y))
+        for l in 1:length(weights)
+            a, b = Tomography._coordinate_pair(guide, fit, i, j, l, kind)
+            value += _von_karman_device_layer(a, b, weights[l], constant,
+                zero_covariance, inverse_scale, coefficients)
+        end
+        total += value * x[j]
+    end
+    @inbounds partial[lane] = total
+    @synchronize
+    # Descend from the largest power of two strictly below width.
+    for shift in (8 * sizeof(Int) - leading_zeros(width - 1) - 1):-1:0
+        offset = 1 << shift
+        if lane <= offset && lane + offset <= width
+            @inbounds partial[lane] += partial[lane + offset]
+        end
+        @synchronize
+    end
+    if lane == 1
+        @inbounds y[i] = partial[1]
+    end
+end
+
+function AOC.prepare(::Tomography.VonKarmanAction,
+        execution::AOC.KernelExecution{S,B}) where
+        {S<:Union{Tomography.VonKarmanAutoCovarianceSpecification,
+            Tomography.VonKarmanCrossCovarianceSpecification},B<:KernelAbstractions.Backend}
+    method = Tomography._covariance_method(execution.specification)
+    g = _prepare_von_karman_kernel(method, execution, _covariance_action_kernel!)
+    return Tomography.CovarianceActionPlan(g, Tomography._kind(method))
+end
+
+Tomography._geometry_arrays(g::AutoVonKarmanKernelPlan) =
+    (g.guide_coordinates, g.fractional_cn2)
+Tomography._finish_covariance(g::VonKarmanKernelPlan) = KernelAbstractions.synchronize(g.backend)
+
+function Tomography._covariance_mul!(y, g::VonKarmanKernelPlan, x, kind)
+    fit = isnothing(g.fit_coordinates) ? g.guide_coordinates : g.fit_coordinates
+    g.covariance_kernel(y, x, g.guide_coordinates, fit, g.fractional_cn2,
+        g.covariance_constant, g.zero_separation_covariance, g.inverse_outer_scale_m,
+        g.series_coefficients, kind; ndrange=Base.checked_mul(g.workgroup_size, length(y)))
+    return y
+end
+
+function AOC.prepare(method::Tomography.VonKarmanTomography,
+        execution::AOC.KernelExecution{S,B}) where
+        {S<:Tomography.VonKarmanTomographySpecification,B<:KernelAbstractions.Backend}
+    spec = execution.specification
+    host = AOC.prepare(method, spec)
+    backend = execution.backend
+    action = AOC.prepare(Tomography.VonKarmanAction(),
+        AOC.KernelExecution(spec.covariance, backend; workgroup_size=execution.workgroup_size))
+    projection = Tomography._place_projection(backend, host.projection)
+    plan = Tomography.IterativeTomographyPlan(action.geometry, projection,
+        copy_to_backend(backend, host.variance), copy_to_backend(backend, host.inverse_diagonal),
+        copy_to_backend(backend, host.fit_weights), host.output_scale,
+        host.rtol, host.max_iterations)
+    KernelAbstractions.synchronize(backend)
+    return plan
+end
+
+Tomography._place_projection(backend::KernelAbstractions.Backend, P::Matrix) =
+    copy_to_backend(backend, P)
+Tomography._place_projection(::KernelAbstractions.CPU, P::Tomography.SparseMatrixCSC) = P

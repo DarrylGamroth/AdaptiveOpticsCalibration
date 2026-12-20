@@ -9,6 +9,11 @@ AdaptiveOpticsCalibration.Reconstructors._projected_device(a::CUDA.CuArray) = CU
 const PhaseRetrieval = AdaptiveOpticsCalibration.PhaseRetrieval
 const Tomography = AdaptiveOpticsCalibration.Tomography
 
+Tomography._storage_device(a::CUDA.CuArray) = CUDA.device(a)
+Tomography._place_projection(::CUDA.CUDABackend, P::Tomography.SparseMatrixCSC) =
+    CUDA.CUSPARSE.CuSparseMatrixCSR(P)
+Tomography._projection_values(P::CUDA.CUSPARSE.CuSparseMatrixCSR) = Tomography.nonzeros(P)
+
 Tomography._covariance_reconstructor_root_mightalias(
     ::CUDA.CUDABackend,
     first_root::CUDA.CuArray,

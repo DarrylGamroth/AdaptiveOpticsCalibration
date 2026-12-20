@@ -150,7 +150,7 @@ Scientific types belong in domain modules. The initial expected modules are:
 - `ModalBases`
 - `PhaseRetrieval`
 - `Misregistration` (complete-data meta-sensitivity estimation)
-- `Tomography` (bounded numerical preparation only)
+- `Tomography` (covariance preparation and bounded numerical solves)
 - `OpticalGains` (complete-image modal sensitivity and temporal dither response)
 - `ModalGainOptimization` (modal power spectra and delay-aware integrator gain selection)
 - `ModalVibration` (sampled vibration identification and steady-state LQG synthesis)
@@ -217,11 +217,12 @@ as shifts, rotations, or scalings. No rounded estimate, mutable SPRINT campaign,
 or zero-point reacquisition belongs in this numerical module.
 
 `Tomography` may prepare explicit-array covariance, fitting, and reconstructor
-products. Its specifications must identify source/layer coordinates, sample and
-slope ordering, units, and noise conventions. AOS extracts physical geometry,
+products and solve for a supplied measurement vector. Its specifications identify
+source and layer coordinates, sample and slope ordering, units and noise
+conventions. AOS extracts physical geometry,
 detector and atmosphere parameters, and truth; FGA applies an accepted matrix
 per frame. This namespace does not admit plant objects, optical propagation,
-per-frame reconstruction, campaign sequencing, or artifact ownership.
+frame scheduling, campaign sequencing, or artifact ownership.
 
 `OpticalGains` owns the complete-image numerical mask/FFT modal-sensitivity
 calculation. Its CPU reference contract begins with an explicit complete
@@ -556,3 +557,39 @@ factor storage scales with rank times the sum of the two dimensions. At
 full rank a single dense inverse can be smaller and faster. Compare against
 the dense product and an independent joint nuisance fit before deployment.
 Place factors explicitly on CPU or CUDA once and keep frame data local.
+
+### WP6 matrix-free von Kármán covariance tomography
+
+`Tomography.VonKarmanAction` uses the same host coordinate specifications,
+layer fractions and finite outer-scale law as the dense auto and cross
+methods. Coordinates are complex x + iy in metres. Covariances are rad²
+at the reference wavelength of r₀. Evaluate each weighted layer sum on
+demand, with the analytic zero-distance limit. Preserve guide sample then
+source order. Flatten the dense cross result with fit source varying
+fastest, then fit sample. Support both Euclidean adjoints.
+
+For a single vector b, `VonKarmanTomography` solves
+
+    A z = b,    A = P Cxx Pᵀ + diag(v)
+    estimate = scale × Σ_f w_f Cox[f, :, :] Pᵀ z
+
+P maps guide phase into the caller's measurement coordinates. Positive
+variances v have squared measurement units. The caller supplies normalized
+fit weights and any output conversion. Prepare diag(P Cxx Pᵀ) from the
+support of each host projection row, then invert diag(A) for Jacobi
+preconditioning. Preserve sparse gradients and allow an explicitly supplied
+dense measured P. No covariance, system or inverse matrix is stored.
+
+Use bounded preconditioned conjugate gradients from zero. A zero right-hand
+side returns zero at iteration zero. Recompute ‖b − A z‖₂ / ‖b‖₂ before
+accepting a candidate. Restart from that residual if recursive convergence
+was premature. Reject nonfinite arithmetic, nonpositive curvature and
+exhaustion without changing the previous product. Store the iteration
+count and true residual with the prediction. Scratch is replaceable.
+
+For g guide samples, h total fit samples and L layers the covariance actions
+cost O(Lg²) and O(Lhg) per application. Geometry is O(L(g+h)) and scratch
+is linear in sample and measurement counts. CUDA keeps arrays resident,
+with host decisions on scalar reductions. This opt-in solve trades repeated
+kernel evaluation for storage. The caller owns scheduling, controller
+state and acceptance. Keep dense Cholesky/LU for explicit matrix requests.

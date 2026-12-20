@@ -127,3 +127,6 @@ With a zero sixth column it returned (173/39, 18/13) before folding and
 (160/39, 80/39) after subtracting the B component, within 2 × 10⁻¹⁴.
 This checks application and ordering. SPECULA did not perform the projected
 fit or rank selection.
+
+For covariance actions and a fit from noisy guide measurements, see
+[matrix-free tomography](tomography.md).

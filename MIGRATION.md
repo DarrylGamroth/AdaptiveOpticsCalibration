@@ -136,3 +136,43 @@ All 36 fits per precision agreed on retained rank at rtol 10⁻⁴. Maximum
 relative Frobenius discrepancies were 3.65 × 10⁻⁶ or less in Float32 and
 5.16 × 10⁻¹⁵ or less in Float64. See the paired AOS backend validation
 guide for optical checks and timing at fixed shape and varying rank.
+
+### WP6 matrix-free tomography
+
+The public worktrees `wp-calibration/AdaptiveOpticsCalibration` and
+`wp-calibration/AdaptiveOpticsSim.jl` on `codex/wp6-tomography` started
+clean at AOC `1ccc8a2` and AOS `3cd97968`. The archived checkout with
+separable reconstructor edits was excluded. AOC reuses its existing
+von Kármán layer laws, including the accelerator approximation, and
+adds covariance actions and a Jacobi-preconditioned conjugate gradient
+solve. AOS supplies projected pupil coordinates, slope ordering, the
+sparse gradient or measured projection, noise and output units.
+
+For the [manual example](docs/src/tomography.md), SPECULA
+`d36e8d20eb541b5d32341baba696fb295116b399` ran on CPU in Float64
+with `specula.init(-1, 0)`. Evaluate `InfinitePhaseScreen.phase_covariance`
+at pairwise separations in metres for each layer, with r₀ = 0.3 m and
+L₀ = 15 m. Combine layers with fractions 0.25 and 0.75. In the SPECULA reference, samples
+run fastest within each source. The zero-separation limit was
+58.57328441931713 rad² in AOC and 58.573284419317275 rad² in SPECULA.
+Average the two fit blocks with weights 0.6 and 0.4. NumPy formed the
+dense inverse using the example projection, noise variances (3, 4, 2)
+and output scale 0.25. Applying that reconstructor to (1, −2, 0.3) with
+SPECULA `Recmat` and `Modalrec.trigger_code` gave the vector asserted
+in the example. AOC converged in three iterations at tolerance 10⁻¹⁰,
+with true relative residual 8.12 × 10⁻¹⁶ and absolute output difference
+8.24 × 10⁻¹⁶ in Euclidean norm. This checks the covariance and dense
+application. SPECULA did not supply an iterative or GPU reference.
+
+Julia 1.13.5 passed 5,201 package checks with
+`julia --startup-file=no --project=. -e 'using Pkg; Pkg.test()'`,
+including Aqua and KernelAbstractions CPU. The manual examples built
+without warnings. In the paired development environment from the AOS
+backend validation guide, run
+`julia --startup-file=no --project="$env" test/cuda/runtests.jl tomography`
+from AOC. All 341 checks passed with scalar indexing disabled on an
+RTX 3080, driver 620.70.06, CUDA.jl 6.6.0 and KernelAbstractions 0.10.9.
+The paired AOS guide records the finite-height fixture, memory and
+latency measurements from `benchmarks/matrix_free_tomography.jl`.
+The sparse model reduces covariance storage at the cost of repeated
+evaluations and host synchronization for scalar reductions.

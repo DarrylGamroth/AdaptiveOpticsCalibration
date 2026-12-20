@@ -86,10 +86,8 @@ Private = false
 
 ## Tomography
 
-```@autodocs
-Modules = [Tomography]
-Private = false
-```
+See [matrix-free tomography and covariance products](tomography.md) for the
+iterative and dense APIs, coordinate conventions and a worked example.
 
 ## Statistical contrast budgets
 

@@ -17,6 +17,7 @@ makedocs(;
         "Public API" => [
             "api.md",
             "reconstruction.md",
+            "tomography.md",
             "estimation.md",
             "observations.md",
         ],

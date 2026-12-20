@@ -138,3 +138,18 @@ separately justified algorithm-specific owner.
   with independent references on CPU and CUDA with scalar indexing disabled.
 - Measure retained storage and warmed application latency separately from
   CPU fitting. Check workspace reuse, invalid storage and coefficient aliasing.
+
+## Matrix-free von Kármán tomography
+
+- Keep dense covariance assembly and factorization as the independent reference.
+  Never form Cxx, Cox, the measurement system or a reconstructor matrix on
+  the iterative path. Preserve sparse projection storage.
+- Check forward and adjoint actions, zero separation, source ordering, layer
+  weights, diagonal noise and multiple fit directions. Use the same covariance
+  conventions on scalar CPU and KernelAbstractions backends.
+- Require positive noise, a finite iteration limit, a zero initial guess and
+  explicit relative tolerance. Check the true residual before publishing.
+  Exercise zero input, breakdown or exhaustion, aliases and scratch replacement.
+- Compare dense and iterative predictions on CPU and actual CUDA hardware
+  with scalar indexing disabled. Report iteration count, residual, retained
+  storage and timing separately from setup. Disclose host reductions.

@@ -14,6 +14,11 @@ selected_domain = isempty(ARGS) ? nothing : length(ARGS) == 1 ? ARGS[1] :
     error("Select at most one accelerator test domain: " *
         join((ACCELERATOR_TEST_DOMAINS..., "operators"), ", "))
 
+if selected_domain in (nothing, "tomography")
+    include(joinpath(@__DIR__, "..", "iterative_tomography.jl"))
+    IterativeTomographyTests.exercise(CUDA.CuArray, CUDA.CUDABackend())
+end
+
 if selected_domain in (nothing, "operators")
     include(joinpath(@__DIR__, "..", "projected_action.jl"))
     ProjectedActionTests.exercise(CUDA.CuArray)
