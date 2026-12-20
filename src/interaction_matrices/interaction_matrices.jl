@@ -13,6 +13,7 @@ import ..AdaptiveOpticsCalibration:
     AbstractCalibrationMethod,
     AbstractCalibrationPlan,
     _checked_extent,
+    _any_cross_alias,
     _require_cpu_arrays,
     _float_type,
     _hadamard_order,

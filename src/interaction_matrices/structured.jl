@@ -184,6 +184,7 @@ end
     InteractionMatrixProduct(matrix)
 
 Wrap caller-owned measurement-by-corrector interaction-matrix storage.
+The matrix and writable scratch must be disjoint from prepared coefficients.
 """
 mutable struct InteractionMatrixProduct{T<:AbstractFloat,M<:AbstractMatrix{T}}
     status::StructuredInteractionMatrixStatus
@@ -240,6 +241,10 @@ function _validate_structured_storage(
     ))
     Base.mightalias(responses, workspace.staged_matrix) && throw(ArgumentError(
         "responses must not alias structured workspace",
+    ))
+    _any_cross_alias((output, workspace.staged_matrix),
+        (plan.amplitudes, plan.reciprocal_scales)) && throw(ArgumentError(
+        "structured writes must not alias prepared coefficients",
     ))
     return nothing
 end

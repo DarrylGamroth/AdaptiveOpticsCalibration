@@ -3,6 +3,7 @@ module StructuredInteractionMatrixTests
 using AdaptiveOpticsCalibration
 import AdaptiveOpticsCalibration: allocate_result, allocate_workspace
 using AdaptiveOpticsCalibration.InteractionMatrices
+using KernelAbstractions: CPU
 using TOML
 using Test
 
@@ -241,6 +242,34 @@ end
         reshape(Float32[NaN, 0, 0, 0], 4, 1),
         reshape(Float32[floatmax(Float32), -floatmax(Float32), 0, 0], 4, 1),
     )
+end
+
+@testset "structured writes cannot change prepared coefficients" begin
+    spec = ResponseSpecification(1)
+    for target in (spec, KernelExecution(spec, CPU()))
+        for (method, responses) in (
+            (ZonalPushPull([0.5]), reshape([3.0, 1.0], 2, 1)),
+            (HadamardPushPull([0.5]), reshape([3.0, 1.0, 1.0, 3.0], 4, 1)),
+        )
+            plan = prepare(method, target)
+            workspace = allocate_workspace(plan)
+            buffers = target === spec ? (plan.amplitudes, plan.reciprocal_scales) :
+                (plan.plan.amplitudes, plan.plan.reciprocal_scales, plan.reciprocal_scales)
+            for buffer in buffers
+                original = copy(buffer)
+                result = InteractionMatrixProduct(reshape(buffer, 1, 1))
+                @test_throws ArgumentError process!(result, workspace, plan, responses)
+                @test result.status === StructuredNotProcessed
+                @test buffer == original
+            end
+            staged = reshape(plan.reciprocal_scales, 1, 1)
+            scratch = target === spec ? StructuredWorkspace(staged) :
+                typeof(workspace)(staged, workspace.invalid_first, workspace.invalid_second,
+                    workspace.host_invalid)
+            @test_throws ArgumentError process!(allocate_result(plan), scratch, plan, responses)
+            @test only(process(plan, responses).matrix) == 2
+        end
+    end
 end
 
 @testset "structured preparation rejects invalid contracts" begin

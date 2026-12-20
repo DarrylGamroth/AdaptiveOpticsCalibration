@@ -60,18 +60,24 @@ function test_accelerator_structured_interaction_matrices(backend, to_device, de
             @test result.status === IM.StructuredValid
             @test Array(result.matrix) ≈ expected atol=2f-6
         end
-        method = IM.ZonalPushPull(Float32[2])
         specification = IM.ResponseSpecification(1)
-        plan = prepare(
-            method,
-            KernelExecution(specification, backend; workgroup_size=64),
+        for (method, samples) in (
+            (IM.ZonalPushPull(Float32[2]), Float32[5, 1]),
+            (IM.HadamardPushPull(Float32[2]), Float32[5, 1, 1, 5]),
         )
-        result = allocate_result(plan)
-        workspace = allocate_workspace(plan)
-        responses = to_device(reshape(Float32[5, 1], 2, 1))
-        process!(result, workspace, plan, responses)
-        @test Array(result.matrix) == ones(Float32, 1, 1)
-        @test length(workspace.invalid_first) == 1
+            plan = prepare(method, KernelExecution(specification, backend; workgroup_size=64))
+            result = allocate_result(plan)
+            workspace = allocate_workspace(plan)
+            responses = to_device(reshape(samples, :, 1))
+            process!(result, workspace, plan, responses)
+            @test Array(result.matrix) == ones(Float32, 1, 1)
+            @test length(workspace.invalid_first) == 1
+            aliased = IM.InteractionMatrixProduct(reshape(plan.reciprocal_scales, 1, 1))
+            @test_throws ArgumentError process!(aliased, workspace, plan, responses)
+            @test aliased.status === IM.StructuredNotProcessed
+            @test Array(plan.reciprocal_scales) == plan.plan.reciprocal_scales
+            @test Array(process(plan, responses).matrix) == ones(Float32, 1, 1)
+        end
     end
 end
 

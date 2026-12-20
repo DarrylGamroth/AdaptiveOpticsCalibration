@@ -290,9 +290,14 @@ function validate_structured_kernel_storage(output, workspace, plan, responses)
         responses,
         plan.reciprocal_scales,
     )
-    Base.mightalias(output, workspace.staged_matrix) &&
-        throw(ArgumentError("result matrix must not alias structured workspace"))
-    Base.mightalias(responses, workspace.staged_matrix) &&
+    scratch = (workspace.staged_matrix, workspace.invalid_first,
+        workspace.invalid_second, workspace.host_invalid)
+    writable = (output, scratch...)
+    coefficients = (plan.reciprocal_scales, scientific_plan.amplitudes,
+        scientific_plan.reciprocal_scales)
+    (AOC._any_pair_alias(writable) || AOC._any_cross_alias(writable, coefficients)) &&
+        throw(ArgumentError("structured writes must be disjoint from each other and the plan"))
+    AOC._mightalias_any(responses, scratch) &&
         throw(ArgumentError("responses must not alias structured workspace"))
     return nothing
 end
