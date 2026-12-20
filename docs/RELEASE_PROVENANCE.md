@@ -6,6 +6,18 @@ package under the [MIT license](../LICENSE) and is the source for the active
 Julia registry entries. The separate private development repository retains
 the earlier integration history and historical release trees.
 
+## v0.18.5
+
+This release packages the WP13–WP18 implementation at `ea73c891c960`.
+The [new calibration methods](src/bounded.md) stream empirical corrections
+and registration updates, apply von Kármán covariance by FFT on compatible
+grids, and solve weighted fits and directional LiFT and EFC steps. Callers
+can select a representation using measured costs, memory and error limits.
+The dense methods and default solver settings remain available.
+
+See [MIGRATION.md](../MIGRATION.md#wp1318-operator-validation) for CPU
+and CUDA tests and SPECULA comparisons. Julia 1.13 or newer is required.
+
 ## v0.18.4
 
 This release packages the implementation at `c356649`. The new
