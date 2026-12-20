@@ -3,7 +3,7 @@ using KernelAbstractions: @groupsize, @localmem, @synchronize, @uniform
 # One whole workgroup reduces one row. Empty lanes contribute zero and
 # participate in all barriers, including when the group exceeds the row.
 @kernel function _covariance_action_kernel!(y, @Const(x), @Const(guide), @Const(fit),
-        @Const(weights), constant, zero_covariance, inverse_scale, coefficients, kind)
+        @Const(weights), constant, zero_covariance, inverse_scale, coefficients, kind, table)
     width = @uniform prod(@groupsize())
     i = @index(Group, Linear)
     lane = @index(Local, Linear)
@@ -13,8 +13,10 @@ using KernelAbstractions: @groupsize, @localmem, @synchronize, @uniform
         value = zero(eltype(y))
         for l in 1:length(weights)
             a, b = Tomography._coordinate_pair(guide, fit, i, j, l, kind)
-            value += _von_karman_device_layer(a, b, weights[l], constant,
-                zero_covariance, inverse_scale, coefficients)
+            value += isnothing(table) ?
+                _von_karman_device_layer(a, b, weights[l], constant,
+                    zero_covariance, inverse_scale, coefficients) :
+                Tomography._interpolate_layer(table, a, b, weights[l])
         end
         total += value * x[j]
     end
@@ -46,11 +48,14 @@ Tomography._geometry_arrays(g::AutoVonKarmanKernelPlan) =
     (g.guide_coordinates, g.fractional_cn2)
 Tomography._finish_covariance(g::VonKarmanKernelPlan) = KernelAbstractions.synchronize(g.backend)
 
-function Tomography._covariance_mul!(y, g::VonKarmanKernelPlan, x, kind)
+Tomography._tabulated_mul!(y, g::VonKarmanKernelPlan, x, table) =
+    Tomography._covariance_mul!(y, g, x, Val(:auto), table)
+
+function Tomography._covariance_mul!(y, g::VonKarmanKernelPlan, x, kind, table=nothing)
     fit = isnothing(g.fit_coordinates) ? g.guide_coordinates : g.fit_coordinates
     g.covariance_kernel(y, x, g.guide_coordinates, fit, g.fractional_cn2,
         g.covariance_constant, g.zero_separation_covariance, g.inverse_outer_scale_m,
-        g.series_coefficients, kind; ndrange=Base.checked_mul(g.workgroup_size, length(y)))
+        g.series_coefficients, kind, table; ndrange=Base.checked_mul(g.workgroup_size, length(y)))
     return y
 end
 
@@ -65,7 +70,8 @@ function AOC.prepare(method::Tomography.VonKarmanTomography,
     projection = Tomography._place_projection(backend, host.projection)
     plan = Tomography.IterativeTomographyPlan(action.geometry, projection,
         copy_to_backend(backend, host.variance), copy_to_backend(backend, host.inverse_diagonal),
-        copy_to_backend(backend, host.fit_weights), host.output_scale,
+        copy_to_backend(backend, host.fit_weights), copy_to_backend(backend, host.table),
+        host.output_scale,
         host.rtol, host.max_iterations)
     KernelAbstractions.synchronize(backend)
     return plan

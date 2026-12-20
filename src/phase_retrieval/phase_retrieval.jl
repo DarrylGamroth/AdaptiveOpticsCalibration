@@ -8,6 +8,9 @@ a plant simulator.
 """
 module PhaseRetrieval
 
+import LinearAlgebra
+import ..Reconstructors
+
 using LinearAlgebra:
     Hermitian, LAPACK, cholesky!, diagind, issuccess, ldiv!, mul!, norm, qr!, svd
 
@@ -28,6 +31,8 @@ include("observations.jl")
 include("linear_steps.jl")
 include("solver.jl")
 include("device_solver.jl")
+include("step.jl")
+export LiFTStep
 
 export AbstractLiFTForwardModel
 export LiFT, LiFTSpecification, LiFTInputs, LiFTPlan, LiFTWorkspace

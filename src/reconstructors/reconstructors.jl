@@ -35,6 +35,9 @@ include("modal.jl")
 include("projected.jl")
 include("projected_action.jl")
 include("empirical.jl")
+include("iterative_fit.jl")
+
+export IterativeFit, ResidualAction
 
 export EmpiricalCorrection, SeparableMap
 

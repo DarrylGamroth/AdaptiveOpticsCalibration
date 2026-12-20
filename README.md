@@ -63,7 +63,8 @@ result = process(plan, inputs)  # [1.0, -2.0]
 
 Most plans can also write into an existing result. Use
 `AdaptiveOpticsCalibration.supports_inplace(plan)` to check before reusing storage.
-`ProjectedReconstructor`, `EmpiricalCorrection` and `SlopeNoise` support
+`ProjectedReconstructor`, `EmpiricalCorrection`, `PairwiseDecode`,
+`PartialKL` and `SlopeNoise` support
 only the allocating form.
 Version 0.18.3 adds result reuse for four more plans.
 For `ModalReconstructor`, `MeasurementNulling` and `HeldOutReconstruction`,
@@ -88,6 +89,10 @@ process!(result, workspace, plan, inputs)
 ```
 
 ### Matrix-free calibration
+
+See [calibration with bounded storage](docs/src/bounded.md) for operator
+fitting, signed pair decoding, partial KL modes, tabulated tomography,
+weighted LiFT increments and rank-limited empirical correction.
 
 Wrap a zonal, Hadamard or spatial method in `ProbeBases.ProbeBlocks` to
 request one signed vector or a contiguous block. The complete sequence

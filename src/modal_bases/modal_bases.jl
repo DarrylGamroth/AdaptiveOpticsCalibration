@@ -19,11 +19,14 @@ import ..AdaptiveOpticsCalibration:
     allocate_result,
     allocate_workspace,
     prepare,
+    process,
     process!
 
 include("influence_function_eigenbasis.jl")
 include("karhunen_loeve_basis.jl")
 include("operators.jl")
+include("partial_kl.jl")
+export PartialKL
 include("modal_fitting.jl")
 
 export InfluenceGram, ModalSynthesis

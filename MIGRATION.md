@@ -176,3 +176,58 @@ The paired AOS guide records the finite-height fixture, memory and
 latency measurements from `benchmarks/matrix_free_tomography.jl`.
 The sparse model reduces covariance storage at the cost of repeated
 evaluations and host synchronization for scalar reductions.
+
+## WP7–12 bounded calibration
+
+Paired development started from clean public worktrees on
+`codex/wp7-12` at AOC `ec5f521380f030f645765c19a0bce4ce40f04514`
+and AOS `5f19707739cf3415e1dec69c7ca30e34cfce6c8d`. These are new
+algorithms and adapters. The dense methods remain available.
+
+The references below use SPECULA `d36e8d20eb541b5d32341baba696fb295116b399`
+on CPU with `specula.init(-1, 0)` in Float64. The fixtures in
+`test/bounded_calibration.jl` use the same five-row map A and vector b.
+Tests use both Float32 and Float64 with precision-dependent tolerances.
+
+* **WP7.** Apply `Intmat.pseudo_invert` to A augmented by 0.25 I,
+  appending three zeros to b. The commands were
+  (−1.0492207993, 2.1726790223, 1.3091828667). A separate regression
+  scales a well-conditioned Float32 map by 10¹⁰. Squaring the initial
+  gradient norm overflowed. Normalizing search directions recovered the
+  solution in two iterations with zero recomputed normal residual.
+* **WP8.** Use the four Sylvester rows without DC, scale columns by
+  (0.25, 0.1, 0.5), and reshape sin(1…40) column-major to 8×5.
+  Multiply the pseudoinverse of the resulting command matrix by the
+  positive-minus-negative half differences. The first derivative column
+  after transposition starts at −0.65644303697. The tests check the five
+  entries and compare all columns with full batch decoding.
+* **WP9.** A diagonal covariance gives eigenvalues 1 and 11/12 with
+  the normalized pupil metric. AOS separately compares leading pupil
+  subspaces with its dense finite-mirror KL builder using the doubled
+  Fourier grid. No matching iterative SPECULA reference was used.
+  A seven-element constant seed once returned an apparent residual
+  of 1.28 × 10⁻¹⁶ after normalization amplified piston roundoff.
+  Normalizing before projection and excluding projected columns with
+  squared norm at or below machine epsilon rejects the pure piston
+  and retains the independent direction in a mixed block.
+* **WP10.** Repeating the preceding two-layer SPECULA calculation gave
+  the same three values. Compare 2 and 1,025 radial samples with the
+  dense solution for both sparse and dense projections. The true residual
+  is evaluated using the direct covariance before accepting a solution.
+* **WP11.** Use `Lift.computeReconstructor` and `Lift.applyReconstructor`
+  on columns (3, 1) of A in one-based order, variances (1, 2, 4, 3, 1)
+  and residual b. The linear increment was (0.2518337408, 0.8019559902).
+  AOS independently perturbs a physical model and checks the weighted
+  step against a dense Jacobian. This covers one fixed linearization.
+* **WP12.** Add 0.1 to A[1, 2], subtract 0.2 from A[5, 3] and add
+  0.25 b to column one. Applying this known map with `Recmat` and
+  `Modalrec` to (0.4, 0.3, −0.5) gave (1.23, 0.9, −0.2, 1.4, 1.1).
+  SPECULA checks the forward product. Separate tests check the fitted
+  factors, transpose and response to noise.
+
+Julia 1.13.5 passed 5,381 checks with the package command above, including
+Aqua and KernelAbstractions CPU. The Documenter build and examples passed.
+The `operators` and `tomography` selectors of `test/cuda/runtests.jl`
+passed 825 checks on an RTX 3080 with scalar indexing disabled.
+The AOS backend validation guide records paired commands, physical checks
+and synchronized benchmarks.

@@ -76,6 +76,14 @@ function exercise(device=Array, backend=nothing)
             @test !Base.mightalias(plan.variance, variances)
             b = device(rhs)
             result = process(plan, b)
+            for count in (2, 1025)
+                accelerated = prepare(VonKarmanTomography(; rtol, max_iterations=40,
+                    radial_samples=count), target(spec))
+                @test length(accelerated.table) == count + 1
+                approx = process(accelerated, b)
+                @test approx.relative_residual <= rtol
+                @test Array(approx.estimate) ≈ expected rtol=(T === Float32 ? 2f-4 : 2e-6)
+            end
             @test result.estimate isa typeof(b)
             @test 0 < result.iterations <= method.max_iterations
             @test result.relative_residual <= rtol
@@ -90,6 +98,11 @@ function exercise(device=Array, backend=nothing)
             saved = (Array(result.estimate), result.iterations, result.relative_residual)
             short = prepare(VonKarmanTomography(; rtol, max_iterations=1), target(spec))
             @test_throws ArgumentError process!(result, w, short, b)
+            # Inject negative curvature on the last allowed approximate step.
+            unsafe = prepare(VonKarmanTomography(; rtol, max_iterations=1,
+                radial_samples=2), target(spec))
+            fill!(view(unsafe.table, 2:3), T(-1e6))
+            @test_throws ArgumentError process!(result, w, unsafe, b)
             @test_throws ArgumentError process!(result, w, plan, device(fill(T(Inf), 3)))
             @test_throws ArgumentError process!(result, w, plan, plan.variance)
             @test_throws ArgumentError process!(result, (; w..., residual=b), plan, b)

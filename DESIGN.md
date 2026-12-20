@@ -101,7 +101,8 @@ statistics needed for extraction. Its three-argument method needs no scratch.
 `allocate_result` and `allocate_workspace`. These public, non-exported
 constructors advertise support for caller-owned results. A plan without
 scratch can return `nothing` from `allocate_workspace`. Allocating-only plans
-specialize `process` directly. These are `ProjectedReconstructor`, `EmpiricalCorrection` and `SlopeNoise`.
+specialize `process` directly. These are `ProjectedReconstructor`, `EmpiricalCorrection`, `PairwiseDecode`,
+`PartialKL` and `SlopeNoise`.
 
 ### Optical calibration contracts
 
@@ -593,3 +594,35 @@ is linear in sample and measurement counts. CUDA keeps arrays resident,
 with host decisions on scalar reductions. This opt-in solve trades repeated
 kernel evaluation for storage. The caller owns scheduling, controller
 state and acceptance. Keep dense Cholesky/LU for explicit matrix requests.
+
+## WP7–12 operator calibration
+
+The following options supplement the existing dense products. AOC owns
+equations and checks. AOS owns physical geometry, propagation and acquisition.
+Use separate workspaces per concurrent solve and immutable borrowed operators.
+
+* **WP7.** Solve min ‖M a − b‖² + λ²‖a‖² from zero with a bounded
+  matrix-free least-squares iteration. Check the true normal residual
+  against ‖Mᵀb‖. Zero right-hand sides produce zero commands. This is an
+  independent regularization policy from a relative singular-value cutoff.
+* **WP8.** Request positive then negative exposures, form signed differences
+  and decode directly into measurement-by-command columns. Hadamard weights
+  use balanced Sylvester order without DC and divide by the padded order.
+  The result is complete or the caller receives an error. Intermediate
+  observations never become part of the plan.
+* **WP9.** For M, pupil Π, supported count N and atmospheric OPD covariance
+  C, solve K v = μ G v in the piston-free subspace, with G = MᵀΠM/N and
+  K = MᵀΠ C ΠM/N². Restrict both maps to trial vectors and use small host
+  Ritz problems. Report residuals and synthesize only requested wavefronts.
+* **WP10.** An optional radial table interpolates the stationary von Kármán
+  law inside repeated PCG products. Recompute acceptance with the original
+  kernel, correct inaccurate directions and use exact final cross covariance.
+  The table changes evaluation cost, leaving the target system unchanged.
+* **WP11.** Apply the analytic photon-rate Jacobian one mode at a time.
+  For a fixed physical rate and positive variance V solve the linearized
+  problem with J and residual both weighted by V⁻¹ᐟ². Carry only a column
+  and solver vectors. The caller selects the linearization point.
+* **WP12.** Fit residuals after an analytic model and optional sparse local
+  correction. Bound the rank explicitly. Apply the low-rank update and
+  transpose using reusable intermediate storage. Choose rank from held-out
+  wavefront and noise errors, independently of calibration samples.

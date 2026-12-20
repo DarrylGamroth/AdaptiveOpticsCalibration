@@ -64,6 +64,7 @@ borrow these maps read-only. Supply `process(plan, (X, Y))` with input and
 measured output columns in matching order, units and reference convention.
 Use measurements as X and desired commands as Y for an inverse calibration.
 
+Set max_rank to bound the number of leading input directions.
 For X = UΣVᵀ retain singular values strictly above `rtol * maximum(Σ)`.
 The result applies A + S + L Uᵀ, with L = (Y − (A + S)X)VΣ⁻¹ in retained
 coordinates. Use `mul!` with the product or its adjoint. The cold fit needs
@@ -71,9 +72,11 @@ a thin SVD of X. Neither application forms the full corrected matrix.
 """
 struct EmpiricalCorrection{T<:AbstractFloat} <: AbstractCalibrationMethod
     rtol::T
-    function EmpiricalCorrection(; rtol::T) where {T<:AbstractFloat}
+    max_rank::Int
+    function EmpiricalCorrection(; rtol::T, max_rank::Integer=typemax(Int)) where {T<:AbstractFloat}
         zero(T) < rtol < one(T) || throw(ArgumentError("rtol must be in (0, 1)"))
-        return new{T}(rtol)
+        max_rank > 0 || throw(ArgumentError("positive rank required"))
+        return new{T}(rtol, Int(max_rank))
     end
 end
 
@@ -81,6 +84,7 @@ struct EmpiricalPlan{T,M,S} <: AbstractCalibrationPlan
     model::M
     sparse::S
     rtol::T
+    max_rank::Int
 end
 
 function prepare(method::EmpiricalCorrection,
@@ -95,7 +99,7 @@ function prepare(method::EmpiricalCorrection,
     end
     rtol = T(method.rtol)
     zero(T) < rtol < one(T) || throw(ArgumentError("unrepresentable relative cutoff"))
-    return EmpiricalPlan(A, S, rtol)
+    return EmpiricalPlan(A, S, rtol, method.max_rank)
 end
 prepare(method::EmpiricalCorrection, A::AbstractMatrix) = prepare(method, (A, nothing))
 
@@ -154,7 +158,7 @@ function process(plan::EmpiricalPlan{T},
     fit = svd(X; full=false)
     cutoff = plan.rtol * maximum(fit.S)
     isfinite(cutoff) || throw(ArgumentError("nonfinite calibration spectrum"))
-    retained = count(>(cutoff), fit.S)
+    retained = min(plan.max_rank, count(>(cutoff), fit.S))
     retained > 0 || throw(ArgumentError("no retained calibration directions"))
     residual = similar(Y)
     for j in axes(X, 2)
@@ -167,4 +171,45 @@ function process(plan::EmpiricalPlan{T},
     all(isfinite, left) && all(isfinite, directions) ||
         throw(ArgumentError("nonfinite empirical correction"))
     return CorrectedMap(plan.model, plan.sparse, left, directions)
+end
+
+"""
+    ResidualAction()
+
+Prepare with a fitted EmpiricalCorrection product. Borrow its coefficients
+read-only and apply the hybrid forward or adjoint map with rank-sized
+scratch. Take the adjoint of the prepared plan to reverse the action.
+"""
+struct ResidualAction <: AbstractCalibrationMethod end
+
+struct ResidualPlan{A,L,U} <: AbstractCalibrationPlan
+    base::A
+    left::L
+    right::U
+end
+
+prepare(::ResidualAction, R::CorrectedMap) =
+    ResidualPlan((R.model, R.sparse), R.left, R.directions)
+Base.adjoint(p::ResidualPlan) = ResidualPlan((adjoint(p.base[1]),
+    isnothing(p.base[2]) ? nothing : adjoint(p.base[2])), p.right, p.left)
+allocate_result(p::ResidualPlan) = similar(p.left, size(p.left, 1))
+allocate_workspace(p::ResidualPlan) = (rank=similar(p.left, size(p.left, 2)), staged=allocate_result(p))
+
+function process!(out::AbstractVector, w::NamedTuple, p::ResidualPlan, x::AbstractVector)
+    A, S = p.base
+    buffers = (out, w.staged, w.rank, x)
+    Base.require_one_based_indexing(buffers...)
+    for (a, k) in zip(buffers, (size(A, 1), size(A, 1), size(p.left, 2), size(A, 2)))
+        length(a) == k && eltype(a) === eltype(p.left) ||
+            throw(DimensionMismatch("hybrid vector storage"))
+    end
+    retained = isnothing(S) ? (A, p.left, p.right) : (A, S, p.left, p.right)
+    (_any_pair_alias(buffers) || _any_cross_alias(buffers, retained)) &&
+        throw(ArgumentError("hybrid storage overlaps"))
+    _apply_model!(w.staged, A, S, x)
+    mul!(w.rank, adjoint(p.right), x)
+    T = eltype(out)
+    mul!(w.staged, p.left, w.rank, one(T), one(T))
+    all(isfinite, w.staged) || throw(ArgumentError("nonfinite hybrid output"))
+    return copyto!(out, w.staged)
 end

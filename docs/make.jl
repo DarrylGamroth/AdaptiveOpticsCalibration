@@ -14,6 +14,7 @@ makedocs(;
     pages=[
         "Getting started" => "index.md",
         "Extending LiFT" => "forward_models.md",
+        "Calibration with bounded storage" => "bounded.md",
         "Public API" => [
             "api.md",
             "reconstruction.md",

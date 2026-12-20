@@ -21,9 +21,13 @@ import ..AdaptiveOpticsCalibration:
     allocate_workspace,
     interaction_matrix,
     prepare,
+    process,
     process!
 
 include("structured.jl")
+include("pairwise_decode.jl")
+
+export PairwiseDecode
 include("central_difference.jl")
 include("differential_measurement.jl")
 

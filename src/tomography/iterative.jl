@@ -1,19 +1,25 @@
 """
-    VonKarmanTomography(; rtol, max_iterations)
+    VonKarmanTomography(; rtol, max_iterations, radial_samples=0)
 
 Select a zero-start Jacobi-preconditioned conjugate gradient solve for one
 measurement vector. Require a positive iteration limit and 0 < rtol < 1.
 Convergence requires the recomputed relative residual to meet the tolerance.
 Nonfinite values, loss of positive definiteness or exhaustion throw before
-publication. No dense inverse or fallback is constructed.
+publication. No dense inverse or fallback is constructed. Set radial_samples ≥ 2 for
+linear interpolation of a scalar radial table in the initial Krylov solve.
+Acceptance always uses direct covariance and a failed check restarts with
+the direct evaluator. Zero disables the table.
 """
 struct VonKarmanTomography{T<:AbstractFloat} <: AbstractCalibrationMethod
     rtol::T
     max_iterations::Int
-    function VonKarmanTomography(; rtol::T, max_iterations::Integer) where {T<:AbstractFloat}
+    radial_samples::Int
+    function VonKarmanTomography(; rtol::T, max_iterations::Integer, radial_samples::Integer=0) where {T<:AbstractFloat}
         zero(T) < rtol < one(T) || throw(ArgumentError("rtol must lie in (0,1)"))
         max_iterations > 0 || throw(ArgumentError("positive iteration limit required"))
-        return new{T}(rtol, Int(max_iterations))
+        (radial_samples == 0 || 2 <= radial_samples < typemax(Int)) ||
+            throw(ArgumentError("expected zero or at least two radial samples"))
+        return new{T}(rtol, Int(max_iterations), Int(radial_samples))
     end
 end
 
@@ -53,6 +59,7 @@ struct IterativeTomographyPlan{T,G,P,V<:AbstractVector{T}} <: AbstractCalibratio
     variance::V
     inverse_diagonal::V
     fit_weights::V
+    table::V
     output_scale::T
     rtol::T
     max_iterations::Int
@@ -124,7 +131,7 @@ function prepare(method::VonKarmanTomography, spec::VonKarmanTomographySpecifica
     all(v -> isfinite(v) && v > zero(T), inverse_diagonal) ||
         throw(ArgumentError("invalid Jacobi preconditioner"))
     return IterativeTomographyPlan(g, copy(P), variance, inverse_diagonal,
-        weights, scale, rtol, method.max_iterations)
+        weights, _radial_table(g, method.radial_samples), scale, rtol, method.max_iterations)
 end
 
 function allocate_result(p::IterativeTomographyPlan{T}) where {T}
@@ -141,9 +148,58 @@ function allocate_workspace(p::IterativeTomographyPlan)
         candidate=similar(v, size(g.fit_coordinates, 1)))
 end
 
-function _system_mul!(w, p, x)
+function _radial_table(g, count)
+    T = eltype(g.fractional_cn2)
+    count == 0 && return T[]
+    # Bound every separation using the triangle inequality. Store
+    # samples on a uniform metre grid, including the analytic zero limit.
+    radius = 2 * maximum(abs, g.guide_coordinates)
+    iszero(radius) && (radius = one(T))
+    step = radius / (count - 1)
+    scale = inv(step)
+    isfinite(scale) && scale > 0 || throw(ArgumentError("invalid radial extent"))
+    values = Vector{T}(undef, count + 1)
+    values[1] = scale
+    for j in 0:(count - 1)
+        values[j + 2] = _von_karman_layer_covariance(complex(T(j)*step), zero(Complex{T}),
+            g.covariance_constant, g.zero_separation_covariance, g.inverse_outer_scale_m, one(T))
+    end
+    all(isfinite, values) || throw(ArgumentError("nonfinite radial table"))
+    return values
+end
+
+@inline function _interpolate_layer(table, a, b, weight)
+    @inbounds begin
+        t = min(abs(a - b) * table[1], eltype(table)(length(table) - 2))
+        j = min(floor(Int, t), length(table) - 3)
+        lo = table[j + 2]
+        return weight * muladd(t - j, table[j + 3] - lo, lo)
+    end
+end
+
+function _tabulated_mul!(y, g, x, table)
+    @inbounds for i in eachindex(y)
+        total = zero(eltype(y))
+        for j in eachindex(x)
+            value = zero(eltype(y))
+            for l in eachindex(g.fractional_cn2)
+                a, b = _coordinate_pair(g.guide_coordinates, nothing, i, j, l, Val(:auto))
+                value += _interpolate_layer(table, a, b, g.fractional_cn2[l])
+            end
+            total += value * x[j]
+        end
+        y[i] = total
+    end
+    return y
+end
+
+function _system_mul!(w, p, x, tabulate=false)
     mul!(w.phase, p.projection', x)
-    _covariance_mul!(w.correlated, p.geometry, w.phase, Val(:auto))
+    if tabulate
+        _tabulated_mul!(w.correlated, p.geometry, w.phase, p.table)
+    else
+        _covariance_mul!(w.correlated, p.geometry, w.phase, Val(:auto))
+    end
     mul!(w.image, p.projection, w.correlated)
     @. w.image += p.variance * x
     return w.image
@@ -164,6 +220,7 @@ function _solve_tomography!(w, p, b)
     iszero(rhs) && return 0, zero(T)
     copyto!(w.residual, b)
     previous = zero(T)
+    tabulate = !isempty(p.table)
     for iteration in 1:p.max_iterations
         @. w.preconditioned = p.inverse_diagonal * w.residual
         rho = _positive_inner_product(w.residual, w.preconditioned)
@@ -173,12 +230,20 @@ function _solve_tomography!(w, p, b)
             beta = rho / previous
             @. w.direction = w.preconditioned + beta * w.direction
         end
-        _system_mul!(w, p, w.direction)
-        alpha = rho / _positive_inner_product(w.direction, w.image)
-        @. w.solution += alpha * w.direction
-        @. w.residual -= alpha * w.image
-        previous = rho
-        if norm(w.residual) / rhs <= p.rtol || iteration == p.max_iterations
+        _system_mul!(w, p, w.direction, tabulate)
+        curvature = dot(w.direction, w.image)
+        # Interpolation may spoil positive definiteness. Skip an unsafe
+        # step and use the same exact residual check and restart as below.
+        breakdown = tabulate && !(isfinite(curvature) && curvature > zero(T))
+        if !breakdown
+            isfinite(curvature) && curvature > zero(T) ||
+                throw(ArgumentError("tomography PCG lost positive definiteness or precision"))
+            alpha = rho / curvature
+            @. w.solution += alpha * w.direction
+            @. w.residual -= alpha * w.image
+            previous = rho
+        end
+        if breakdown || norm(w.residual) / rhs <= p.rtol || iteration == p.max_iterations
             _system_mul!(w, p, w.solution)
             @. w.residual = b - w.image
             relative = norm(w.residual) / rhs
@@ -186,6 +251,7 @@ function _solve_tomography!(w, p, b)
             relative <= p.rtol && return iteration, relative
             iteration == p.max_iterations && throw(ArgumentError(
                 "tomography failed to converge in $iteration iterations (residual $relative)"))
+            tabulate = false
             # Restart after replacing the recursive residual.
             previous = zero(T)
         end
@@ -198,7 +264,7 @@ function process!(result::TomographyEstimate, w::NamedTuple, p::IterativeTomogra
     m, n = size(p.projection)
     f = size(g.fit_coordinates, 1)
     retained = (_geometry_arrays(g)..., _projection_values(p.projection), p.variance,
-        p.inverse_diagonal, p.fit_weights)
+        p.inverse_diagonal, p.fit_weights, p.table)
     buffers = (result.estimate, b, w.solution, w.residual, w.direction, w.image,
         w.preconditioned, w.phase, w.correlated, w.cross, w.candidate)
     _check_vectors(g, buffers, (f, m, m, m, m, m, m, n, n, _fit_count(g), f), retained)

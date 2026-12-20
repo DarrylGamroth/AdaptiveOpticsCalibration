@@ -153,3 +153,21 @@ separately justified algorithm-specific owner.
 - Compare dense and iterative predictions on CPU and actual CUDA hardware
   with scalar indexing disabled. Report iteration count, residual, retained
   storage and timing separately from setup. Disclose host reductions.
+
+## WP7–12 bounded calibration
+
+- WP7 checks forward and adjoint actions, least-squares stationarity, rank
+  loss and failure before publication. Keep the TSVD threshold independent.
+- WP8 compares ordered signed pairs with complete zonal and Hadamard batches.
+  Never retain callbacks or silently collect a full observation table.
+- WP9 checks KL metric orthogonality, piston, residuals and leading subspaces
+  against dense solutions. Expose convergence and small host eigensolves.
+- WP10 checks approximate covariance applications against the direct kernel.
+  Require the direct system residual before accepting any accelerated solve.
+- WP11 verifies weighted LiFT steps against dense analytic derivatives and
+  independent optical perturbations. Keep physical rate and variance units.
+- WP12 checks sparse and low-rank terms, adjoints, held-out error, noise
+  amplification and rank selection. Do not prescribe an empirical fraction.
+- Retain dense references and explicit opt-in policies. Test Float32/64,
+  invalid dimensions, scratch reuse and actual CUDA with scalar access off.
+  Report retained arrays, scratch, setup and synchronized repeated timings.

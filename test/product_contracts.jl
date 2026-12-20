@@ -28,6 +28,7 @@ end
 @testset "Every plan advertises a complete execution interface" begin
     allocating = Set((
         Reconstructors.EmpiricalPlan, Reconstructors.ProjectedPlan, ShackHartmann.SlopeNoisePlan,
+        IM.PairwisePlan, ModalBases.PartialKLPlan,
     ))
     families = Set{Type}()
     for name in names(AOC)
