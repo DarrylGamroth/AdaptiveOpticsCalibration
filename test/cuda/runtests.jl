@@ -12,9 +12,15 @@ include(joinpath(@__DIR__, "..", "gpu", "common.jl"))
 
 selected_domain = isempty(ARGS) ? nothing : length(ARGS) == 1 ? ARGS[1] :
     error("Select at most one accelerator test domain: " *
-        join(ACCELERATOR_TEST_DOMAINS, ", "))
+        join((ACCELERATOR_TEST_DOMAINS..., "operators"), ", "))
 
-run_accelerator_tests(
+if selected_domain in (nothing, "operators")
+    include(joinpath(@__DIR__, "..", "operator_calibration.jl"))
+    OperatorCalibrationTests.exercise(CUDA.CuArray, CUDA.CUDABackend(),
+        CUDA.CUSPARSE.CuSparseMatrixCSR)
+end
+
+selected_domain == "operators" || run_accelerator_tests(
     CUDA.CUDABackend(),
     CUDA.CuArray,
     CUDA.CuArray,

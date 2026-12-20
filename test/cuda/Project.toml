@@ -1,4 +1,5 @@
 [deps]
+SparseArrays = "2f01184e-e22b-5df5-ae63-d93ebab69eaf"
 AdaptiveOpticsCalibration = "3c8b5851-926e-4ebb-af30-f8544b98d45f"
 CUDA = "052768ef-5323-5732-b1bb-66c8b64840ba"
 KernelAbstractions = "63c18a36-062a-441e-b654-da1e3ab1ce7c"

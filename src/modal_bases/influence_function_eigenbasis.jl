@@ -242,7 +242,7 @@ function _copy_sampled_influence_gram!(
     all(isfinite, influence_functions) || throw(ArgumentError(
         "sampled influence functions must contain only finite values",
     ))
-    mul!(gram, transpose(influence_functions), influence_functions)
+    _assemble_gram!(gram, influence_functions, nothing, nothing)
     all(isfinite, gram) || throw(ArgumentError(
         "sampled influence-function Gram matrix must be finite",
     ))
@@ -255,18 +255,11 @@ function _sampled_modes!(
     modal_to_command::AbstractMatrix{T},
     plan::InfluenceFunctionEigenbasisPlan{T},
 ) where {T}
+    _synthesize_columns!(destination, influence_functions, modal_to_command)
+    all(isfinite, destination) || throw(ArgumentError(
+        "sampled influence-function eigenbasis produced non-finite modes",
+    ))
     for mode in 1:plan.mode_count
-        for sample in 1:plan.sample_count
-            accumulation = zero(T)
-            for corrector in 1:plan.corrector_coordinate_count
-                accumulation += influence_functions[sample, corrector] *
-                                modal_to_command[corrector, mode]
-            end
-            isfinite(accumulation) || throw(ArgumentError(
-                "sampled influence-function eigenbasis produced non-finite modes",
-            ))
-            destination[sample, mode] = accumulation
-        end
         if plan.method.remove_piston
             mean_value = zero(T)
             for sample in 1:plan.sample_count
@@ -327,4 +320,38 @@ function process!(
     copyto!(result.modal_to_command, workspace.modal_to_command)
     copyto!(result.sampled_modes, workspace.sampled_modes)
     return result
+end
+
+_assemble_gram!(gram, M::StridedMatrix, ::Nothing, ::Nothing) =
+    mul!(gram, transpose(M), M)
+
+# For indexable analytic maps evaluate each coefficient once per tile.
+# The LAPACK solve still needs a dense corrector-by-corrector metric.
+function _assemble_gram!(gram, M, support, piston)
+    T = eltype(gram)
+    # A single tile for small pupils preserves the dense BLAS reduction
+    # order used by reference calibrations with degenerate modal clusters.
+    block = min(256, size(M, 1))
+    tile = Matrix{T}(undef, block, size(M, 2))
+    fill!(gram, zero(T))
+    isnothing(piston) || fill!(piston, zero(T))
+    for start in 1:block:size(M, 1)
+        rows = min(block, size(M, 1) - start + 1)
+        for j in axes(M, 2), i in 1:rows
+            r = start + i - 1
+            value = isnothing(support) || support[r] ? M[r, j] : zero(T)
+            tile[i, j] = value
+            isnothing(piston) || (piston[j] += value)
+        end
+        B = view(tile, 1:rows, :)
+        mul!(gram, transpose(B), B, one(T), one(T))
+    end
+    return gram
+end
+
+function _synthesize_columns!(dest, M, V)
+    for j in axes(V, 2)
+        mul!(view(dest, :, j), M, view(V, :, j))
+    end
+    return dest
 end

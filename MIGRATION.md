@@ -66,3 +66,46 @@ The Julia tests independently check integer widening, Hadamard signs,
 row selection, projection normalization, storage reuse and alias rejection.
 For the pupil ratio, subtracting the means from [2, 4] and [8, 9] gives
 a corrected-to-initial norm ratio of 0.5. Constant inputs cover the floor.
+
+## Operator calibration validation
+
+The development worktree `AdaptiveOpticsCalibration` on
+`codex/matrix-free-calibration` started at public `c46eddd`. It was isolated
+from unrelated satellite-spot development. The applications in
+`test/operator_calibration.jl` use the following independent references.
+SPECULA `d36e8d20eb541b5d32341baba696fb295116b399` ran on CPU in double
+precision with `specula.init(-1, 0)` and `iteras.lib.graph_matmul.matmul`.
+
+- For the fixture matrices A and B, input [1, −2] and mask [true, false, true],
+  AᵀΠA gives [5, −10] and AB gives [−12, −26, −1].
+- The dense map kron(B, A) with the signed sparse entry and empirical
+  first-column offset gives [−4, −13, 3, −14, −34, −5] on [2, 1, 0, −3].
+  The adjoint gives [−14, −15, 25, 38] on [1, 2, 0, −1, 4, 1].
+- Multiplying the three non-DC columns of the order-four Sylvester matrix
+  by diag(1, 2, 3) gives the positive command rows [1, 2, 3], [−1, 2, −3],
+  [1, −2, −3] and [−1, −2, 3]. Interleave their negatives for acquisition.
+
+These references check application and ordering. The residual fit, cutoff,
+streaming, failure handling and fast decoder use independent Julia checks.
+CPU and CUDA sparse tests use CSC and CSR storage respectively.
+
+For the Float32 7,720-coordinate Hadamard fixture, `Base.summarysize` on
+Julia 1.13.5 measured 30,952 bytes for the indexed plan plus 30,920 for one
+command buffer. The complete 16,384-row table requires 505,937,920 bytes of
+coefficients. Response storage and the derivative product are separate.
+On one CPU thread, with 16 measurement columns and 512 actuators, median
+decoder time across 31 warmed calls was 103 µs for the butterfly and
+6.34 ms for the direct sum. The input was the column-major reshape of
+`sin.(Float32.(1:(plan.response_row_count * 16)))` with unit amplitudes.
+These times exclude acquisition and make no deadline guarantee.
+
+Julia 1.13.5 passed 4,656 checks with `Pkg.test()` including Aqua and
+KernelAbstractions CPU. The manual and examples built with `docs/make.jl`.
+With CUDA.jl 6.6.0 and KernelAbstractions 0.10.9 on an NVIDIA GeForce RTX 3080
+(driver 620.70.06), 188 checks passed across the `operators`, `probes` and
+`structured` CUDA selectors with scalar indexing disabled. Run each selector
+as `julia --startup-file=no --project=test/cuda test/cuda/runtests.jl operators`
+after instantiating the test environment, substituting the desired selector.
+The fast butterfly is CPU-only. CUDA uses the direct structured decoder.
+The hardware checks cover device arithmetic and storage, not RTC timing
+or instrument acceptance.

@@ -11,6 +11,9 @@ import ..AdaptiveOpticsCalibration:
     AbstractCalibrationPlan,
     _checked_extent,
     _float_type,
+    _mightalias_any,
+    _require_cpu_arrays,
+    process,
     _hadamard_order,
     allocate_result,
     allocate_workspace,
@@ -19,6 +22,9 @@ import ..AdaptiveOpticsCalibration:
 
 include("push_pull.jl")
 include("spatial_sinusoidal.jl")
+include("blocks.jl")
+
+export ProbeBlocks
 
 export ModalPushPull, ZonalPushPull, HadamardPushPull
 export ModalPushPullPlan, ZonalPushPullPlan, HadamardPushPullPlan

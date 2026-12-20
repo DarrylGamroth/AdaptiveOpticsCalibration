@@ -63,7 +63,8 @@ result = process(plan, inputs)  # [1.0, -2.0]
 
 Most plans can also write into an existing result. Use
 `AdaptiveOpticsCalibration.supports_inplace(plan)` to check before reusing storage.
-`ProjectedReconstructor` and `SlopeNoise` support only the allocating form.
+`ProjectedReconstructor`, `EmpiricalCorrection` and `SlopeNoise` support
+only the allocating form.
 On `main`, four additional plans support reuse after v0.18.2.
 For `ModalReconstructor`, `MeasurementNulling` and `HeldOutReconstruction`,
 `process` returns a named tuple. For `PupilResidualRatio` it returns a scalar.
@@ -85,6 +86,15 @@ result = AdaptiveOpticsCalibration.allocate_result(plan)
 workspace = AdaptiveOpticsCalibration.allocate_workspace(plan)
 process!(result, workspace, plan, inputs)
 ```
+
+### Matrix-free calibration (0.18.3 development)
+
+Wrap a zonal, Hadamard or spatial method in `ProbeBases.ProbeBlocks` to
+request one signed vector or a contiguous block. The complete sequence
+is still available from the original method. The [operator example](docs/src/reconstruction.md)
+demonstrates matrix-free Gram application and a calibrated separable map.
+For CPU Hadamard decoding, pass `InteractionMatrices.FastHadamardWorkspace(plan)`
+to the four-argument `process!` to opt into butterfly summation.
 
 ### Weighted reconstruction with rejected measurement modes
 

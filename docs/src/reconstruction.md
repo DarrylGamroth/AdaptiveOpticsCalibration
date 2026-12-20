@@ -18,6 +18,62 @@ Modules = [Reconstructors]
 Private = false
 ```
 
+## Matrix-free calibration
+
+Generate just the next pair of signed exposures. Each output row uses the
+same actuator order and amplitude as the corresponding complete sequence.
+
+```@example operators
+import AdaptiveOpticsCalibration as AOC
+using LinearAlgebra
+P = AOC.ProbeBases
+M = AOC.ModalBases
+R = AOC.Reconstructors
+probe = AOC.prepare(P.ProbeBlocks(P.HadamardPushPull([1.0, 2.0, 3.0])))
+pair = AOC.process(probe, 3:4)
+@assert pair == [-1.0 2.0 -3.0; 1.0 -2.0 3.0]
+pair
+```
+
+An influence map can implement vector multiplication and adjoint
+multiplication without storing a pixel-by-command table. Here a small
+matrix makes the expected values easy to check. Support is Boolean
+and the Gram product is unnormalized. Synthesis takes command-space
+columns, with any required piston convention applied by the caller.
+
+```@example operators
+D = [1.0 2.0; 3.0 4.0; -2.0 1.0]
+V = [0.0 1.0; -1.0 2.0]
+gram = AOC.prepare(M.InfluenceGram([true, false, true]), D)
+synthesis = AOC.prepare(M.ModalSynthesis(), (D, V))
+@assert AOC.process(gram, [1.0, -2.0]) == [5.0, -10.0]
+@assert AOC.process(synthesis, [1.0, -2.0]) == [-12.0, -26.0, -1.0]
+```
+
+For a hybrid inverse, let X contain measured calibration columns and Y
+the corresponding desired commands. Supply an optional sparse map S with
+`prepare(method, (model, S))`. Use a separate disturbance to assess the
+fit. The paired columns here identify just one direction of gain error.
+
+```@example operators
+factor = Matrix{Float64}(I, 2, 2)
+model = R.SeparableMap(factor, factor)
+X = reshape([1.0, 0.0, 0.0, 0.0], :, 1)
+Y = 1.25 .* X
+fit = AOC.prepare(R.EmpiricalCorrection(rtol=1e-8), model)
+inverse = AOC.process(fit, (X, Y))
+held = [2.0, -1.0, 1.0, 0.5]
+out = similar(held)
+mul!(out, inverse, held)
+@assert out ≈ [2.5, -1.0, 1.0, 0.5]
+out
+```
+
+Keep model factors and sparse calibration storage immutable during use.
+Place input vectors and factors on the same device. The fit uses a thin SVD
+of the supplied examples. Grid and rank intermediates can allocate during
+application. A fixed rank does not imply an optical accuracy guarantee.
+
 ## Misregistration
 
 ```@autodocs

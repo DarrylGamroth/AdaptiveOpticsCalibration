@@ -111,3 +111,18 @@ separately justified algorithm-specific owner.
   provenance, acceptance, persistence, and activation.
 - This package owns only reusable scientific calibration calculations and
   diagnostics.
+
+## Operator and structured calibration
+
+- Use real, one-based linear maps with explicit dimensions and precision.
+  Exercise forward and adjoint `mul!` against independent dense references.
+  Keep physical models in AOS. Never sample an entire operator as a fallback.
+- Generate probes by signed exposure index or contiguous block. Test boundary
+  rows, ordering, normalization, and agreement with complete sequences.
+- Test Gram actions with and without a pupil mask, modal synthesis and piston
+  conventions. Compare invariant subspaces for clustered eigenvalues.
+- Calibrate empirical residuals on paired inputs and outputs. Use independent
+  held-out data to report fit quality, noise response and storage. Separate
+  exact identities from approximate model performance.
+- Run CPU and applicable device tests with scalar device indexing disabled.
+  Document which products and eigensolves remain dense and where they run.

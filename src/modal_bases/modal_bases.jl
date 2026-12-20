@@ -15,6 +15,7 @@ import ..AdaptiveOpticsCalibration:
     _checked_extent,
     _mightalias_any,
     _any_pair_alias,
+    _any_cross_alias,
     allocate_result,
     allocate_workspace,
     prepare,
@@ -22,7 +23,10 @@ import ..AdaptiveOpticsCalibration:
 
 include("influence_function_eigenbasis.jl")
 include("karhunen_loeve_basis.jl")
+include("operators.jl")
 include("modal_fitting.jl")
+
+export InfluenceGram, ModalSynthesis
 include("modal_opd_expansion.jl")
 
 export AbstractModalBasisMethod, InfluenceFunctionEigenbasis

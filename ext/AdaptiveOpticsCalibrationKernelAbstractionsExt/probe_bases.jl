@@ -202,3 +202,24 @@ function AOC.process!(
 ) where {T}
     return process_probe_kernel!(result, plan, plan.amplitudes)
 end
+
+function AOC.prepare(method::ProbeBases.ProbeBlocks,
+                     execution::AOC.KernelExecution{S,B}) where {S,B<:KernelAbstractions.Backend}
+    host = AOC.prepare(method, execution.specification)
+    data = map(a -> copy_to_backend(execution.backend, a), host.data)
+    KernelAbstractions.synchronize(execution.backend)
+    return ProbeBases._block_plan(host.kind, data, host.exposure_count, host.corrector_count,
+        execution.backend, execution.workgroup_size)
+end
+
+@kernel function signed_block_kernel!(out, kind, start, data)
+    i, k = @index(Global, NTuple)
+    @inbounds out[i, k] = ProbeBases._signed(kind, start + i - 1, k, data)
+end
+
+function ProbeBases._write_block!(backend::KernelAbstractions.Backend, out, plan, start)
+    require_backend(backend, out, plan.data...)
+    kernel = signed_block_kernel!(backend, plan.workgroup_size)
+    kernel(out, plan.kind, start, plan.data; ndrange=size(out))
+    KernelAbstractions.synchronize(backend)
+end

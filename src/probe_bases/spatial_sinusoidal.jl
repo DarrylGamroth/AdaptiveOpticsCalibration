@@ -83,8 +83,12 @@ struct SpatialSinusoidalPushPullPlan{
     normalization::Symbol
 end
 
-function prepare(method::SpatialSinusoidalPushPull{A},
-                 specification::SpatialSinusoidalSpecification{P,F}) where {A,P,F}
+prepare(method::SpatialSinusoidalPushPull, spec::SpatialSinusoidalSpecification) =
+    _spatial_plan(method, spec, Val(true))
+
+function _spatial_plan(method::SpatialSinusoidalPushPull{A},
+                 specification::SpatialSinusoidalSpecification{P,F},
+                 ::Val{batch}) where {A,P,F,batch}
     positions = specification.actuator_positions
     frequencies = specification.spatial_frequencies
     Base.require_one_based_indexing(positions, frequencies)
@@ -117,7 +121,7 @@ function prepare(method::SpatialSinusoidalPushPull{A},
         "spatial sinusoidal coordinates and frequencies must be finite",
     ))
     amplitudes = Vector{T}(_prepared_amplitudes(method.amplitudes, "spatial sinusoidal"))
-    basis = Matrix{T}(undef, modes, correctors)
+    basis = batch ? Matrix{T}(undef, modes, correctors) : nothing
     sampled_peak = zeros(T, modes)
     sampled_rms = zeros(D, modes)
     @inbounds for frequency in 1:frequency_count
@@ -138,15 +142,17 @@ function prepare(method::SpatialSinusoidalPushPull{A},
             isfinite(sine) && isfinite(cosine) || throw(ArgumentError(
                 "spatial sinusoidal samples must be finite",
             ))
-            basis[sine_row, corrector] = sine
-            basis[cosine_row, corrector] = cosine
+            if batch
+                basis[sine_row, corrector] = sine
+                basis[cosine_row, corrector] = cosine
+            end
             sampled_peak[sine_row] = max(sampled_peak[sine_row], abs(sine))
             sampled_peak[cosine_row] = max(sampled_peak[cosine_row], abs(cosine))
             sampled_rms[sine_row] += abs2(D(sine))
             sampled_rms[cosine_row] += abs2(D(cosine))
         end
     end
-    positive_commands = similar(basis)
+    positive_commands = batch ? similar(basis) : nothing
     @inbounds for mode in 1:modes
         peak = sampled_peak[mode]
         peak > method.minimum_sampled_peak || throw(ArgumentError(
@@ -156,12 +162,18 @@ function prepare(method::SpatialSinusoidalPushPull{A},
         isfinite(sampled_rms[mode]) || throw(ArgumentError(
             "spatial sinusoidal RMS calculation must be finite",
         ))
+        batch || continue
         divisor = method.normalization === :peak ? peak : one(T)
         for corrector in 1:correctors
             basis[mode, corrector] /= divisor
             positive_commands[mode, corrector] =
                 amplitudes[mode] * basis[mode, corrector]
         end
+    end
+    if !batch
+        divisors = method.normalization === :peak ? sampled_peak : ones(T, modes)
+        return _block_plan(Val(:spatial), (amplitudes, coordinates, wavevectors, divisors),
+            2 * modes, correctors)
     end
     modal_plan = prepare(ModalPushPull(positive_commands))
     return SpatialSinusoidalPushPullPlan(modal_plan, basis, sampled_peak,

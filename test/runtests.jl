@@ -31,3 +31,8 @@ include("focal_plane_wavefront_control.jl")
 include("contrast_budgets.jl")
 include("kernel_abstractions.jl")
 include("quality.jl")
+
+include("operator_calibration.jl")
+OperatorCalibrationTests.exercise(Array, nothing)
+OperatorCalibrationTests.exercise(Array, OperatorCalibrationTests.KA.CPU())
+OperatorCalibrationTests.fast_decoder()

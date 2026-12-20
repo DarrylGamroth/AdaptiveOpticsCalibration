@@ -27,7 +27,7 @@ end
 
 @testset "Every plan advertises a complete execution interface" begin
     allocating = Set((
-        Reconstructors.ProjectedPlan, ShackHartmann.SlopeNoisePlan,
+        Reconstructors.EmpiricalPlan, Reconstructors.ProjectedPlan, ShackHartmann.SlopeNoisePlan,
     ))
     families = Set{Type}()
     for name in names(AOC)

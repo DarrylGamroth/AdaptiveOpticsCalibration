@@ -280,24 +280,9 @@ function _pupil_gram_and_piston!(
     sampled_influences::AbstractMatrix{T},
     plan::KarhunenLoeveBasisPlan{T},
 ) where {T<:AbstractFloat}
-    fill!(gram, zero(T))
-    fill!(piston_coupling, zero(T))
-    @inbounds for sample in 1:plan.sample_count
-        plan.pupil_support[sample] || continue
-        for first_corrector in 1:plan.corrector_coordinate_count
-            first_value = sampled_influences[sample, first_corrector]
-            piston_coupling[first_corrector] += first_value
-            for second_corrector in first_corrector:plan.corrector_coordinate_count
-                gram[first_corrector, second_corrector] +=
-                    first_value * sampled_influences[sample, second_corrector]
-            end
-        end
-    end
-    @inbounds for column in 1:plan.corrector_coordinate_count
-        for row in (column + 1):plan.corrector_coordinate_count
-            gram[row, column] = gram[column, row]
-        end
-    end
+    _assemble_gram!(gram, sampled_influences, plan.pupil_support, piston_coupling)
+    all(isfinite, gram) && all(isfinite, piston_coupling) ||
+        throw(ArgumentError("nonfinite pupil Gram or piston coupling"))
     gram ./= T(plan.supported_sample_count)
     return gram
 end
@@ -436,7 +421,7 @@ function process!(
             workspace.modal_to_command[corrector, mode] = value
         end
     end
-    mul!(workspace.sampled_modes, inputs.sampled_influences,
+    _synthesize_columns!(workspace.sampled_modes, inputs.sampled_influences,
         workspace.modal_to_command)
     all(isfinite, workspace.atmospheric_variances) &&
         all(isfinite, workspace.modal_to_command) &&

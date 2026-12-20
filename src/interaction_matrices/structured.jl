@@ -385,3 +385,58 @@ function process!(
     result.status = process!(result.matrix, workspace, plan, responses)
     return result
 end
+
+"""
+    FastHadamardWorkspace(plan::HadamardPushPullPlan)
+
+Opt into CPU fast Walsh–Hadamard decoding with one order-length scratch
+vector. The staged matrix, signed row convention and DC exclusion match
+the direct decoder. Butterfly addition changes rounding and overflow order.
+"""
+struct FastHadamardWorkspace{T}
+    staged::StructuredWorkspace{T,Matrix{T}}
+    values::Vector{T}
+end
+
+FastHadamardWorkspace(plan::HadamardPushPullPlan{T}) where {T} =
+    FastHadamardWorkspace(allocate_workspace(plan), zeros(T, plan.order))
+
+function process!(output::AbstractMatrix{T}, workspace::FastHadamardWorkspace{T},
+                  plan::HadamardPushPullPlan{T}, responses::AbstractMatrix{T}) where {T}
+    _require_cpu_arrays(output, responses)
+    _validate_structured_storage(output, workspace.staged, plan, responses)
+    values = workspace.values
+    staged = workspace.staged.staged_matrix
+    length(values) == plan.order || throw(DimensionMismatch("wrong Hadamard order"))
+    _any_cross_alias((values,), (output, staged, responses, plan.amplitudes,
+        plan.reciprocal_scales)) && throw(ArgumentError("aliased Hadamard scratch"))
+    status = _structured_response_status(responses)
+    status === StructuredValid || return status
+    for (m, col) in enumerate(axes(responses, 2))
+        for k in eachindex(values)
+            row = firstindex(responses, 1) + 2 * (k - 1)
+            values[k] = responses[row, col] - responses[row + 1, col]
+        end
+        stride = 1
+        while stride < plan.order
+            for start in 1:(2 * stride):plan.order, j in start:(start + stride - 1)
+                a, b = values[j], values[j + stride]
+                values[j], values[j + stride] = a + b, a - b
+            end
+            stride *= 2
+        end
+        for k in eachindex(plan.reciprocal_scales)
+            value = values[k + 1] * plan.reciprocal_scales[k]
+            isfinite(value) || return StructuredNonFiniteCalculation
+            staged[m, k] = value
+        end
+    end
+    _publish!(output, staged)
+    return StructuredValid
+end
+
+function process!(product::InteractionMatrixProduct{T}, workspace::FastHadamardWorkspace{T},
+                  plan::HadamardPushPullPlan{T}, responses::AbstractMatrix{T}) where {T}
+    product.status = process!(product.matrix, workspace, plan, responses)
+    return product
+end

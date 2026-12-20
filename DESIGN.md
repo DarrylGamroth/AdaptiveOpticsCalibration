@@ -101,7 +101,7 @@ statistics needed for extraction. Its three-argument method needs no scratch.
 `allocate_result` and `allocate_workspace`. These public, non-exported
 constructors advertise support for caller-owned results. A plan without
 scratch can return `nothing` from `allocate_workspace`. Allocating-only plans
-specialize `process` directly. These are `ProjectedReconstructor` and `SlopeNoise`.
+specialize `process` directly. These are `ProjectedReconstructor`, `EmpiricalCorrection` and `SlopeNoise`.
 
 ### Optical calibration contracts
 
@@ -484,3 +484,48 @@ CPU and GPU profiles are required migration evidence for affected execution
 surfaces. Profiles locate and explain work; focused benchmarks and allocation
 measurements enforce regression budgets. CUDA and AMDGPU evidence is separate:
 one backend's result does not qualify the other.
+
+## Operator-based calibration
+
+A real map M has sample rows and command columns. It provides dimensions,
+element type and three-argument `mul!` for M and its Euclidean adjoint.
+Array placement follows the caller's storage. AOC consumes these maps without
+depending on a simulator. An operator may own immutable geometry, never a
+mutable binding to caller scratch. Use separate scratch on concurrent calls.
+
+Probe generation can write a single exposure or a contiguous set of rows.
+Rows 2j−1 and 2j apply + and − of pattern j. For balanced Sylvester probes,
+column zero is reserved for DC and the sign in actuator column k is
+(−1)^popcount((j−1) & k). Spatial probes use sine then cosine at each supplied
+frequency and retain sampled normalization, positions and frequencies.
+Only explicit batch requests need a complete command table.
+
+The influence Gram action is MᵀM c, or MᵀΠM c on a declared pupil Π.
+For finite-mirror KL modes divide the supported Gram by the support count
+and impose piston removal as a constraint. The ordinary influence eigenbasis
+instead subtracts the supported mean after synthesis. A sampled mode is Mv.
+Keep dense corrector eigensolves and explicitly requested sampled outputs
+as references. An operator action need not construct either matrix.
+
+For a model A and paired calibration columns X, Y, fit the remaining error
+after any supplied sparse correction S. A thin SVD X = UΣVᵀ gives the
+correction L Uᵀ with L = (Y − (A + S)X)VΣ⁻¹ on retained directions.
+The product applies A + S + L Uᵀ and its adjoint without expanding that sum.
+For reconstruction, X contains measurements and Y contains desired commands.
+The same equation can calibrate a forward map with reversed domain and range.
+The caller owns the model, coordinate choices, empirical data and rank cutoff.
+No fixed empirical fraction, loop gain or acceptance threshold is implied.
+
+Check the adjoint identity, signed row parity and dense reference actions on
+host and device. Test rejection of invalid storage, rank loss and invalid
+inputs. Fit and assess on distinct examples. Compare physical pupil error,
+noise and stability in the composing simulation before adopting an approximate
+inverse. Timing and memory depend on retained rank and operator implementation.
+
+The cold host Gram calculation uses blocks of at most 256 sample rows for
+indexable analytic maps. One tile covers small fixtures to preserve their
+BLAS reduction order. Full dense matrices can use a single multiply.
+`FastHadamardWorkspace` opts into a CPU Sylvester butterfly over the signed
+differences of each measurement, skipping DC. It needs one order-length
+vector plus the usual staged output. Different reduction orders can change
+rounding and intermediate overflow. The direct decoder remains the reference.

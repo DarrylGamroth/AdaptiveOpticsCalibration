@@ -31,7 +31,7 @@ export CentralDifference, DifferentialMeasurement
 
 export ZonalPushPull, HadamardPushPull, ResponseSpecification
 export ZonalPushPullPlan, HadamardPushPullPlan
-export InteractionMatrixProduct, StructuredWorkspace, interaction_matrix
+export InteractionMatrixProduct, StructuredWorkspace, FastHadamardWorkspace, interaction_matrix
 export StructuredInteractionMatrixStatus
 export StructuredNotProcessed, StructuredValid
 export StructuredNonFiniteResponse, StructuredNonFiniteCalculation
