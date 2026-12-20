@@ -66,6 +66,21 @@ matrix in storage. DO-CRIME can publish zeros after a conditioning rejection.
 Its typed product carries the decision in `result.diagnostics.status`.
 Passing a raw matrix to an inverse constructor bypasses both status checks.
 
+A modal fit returns a named tuple from `process`. Allocate a writable
+destination for repeated fits. Here the linear model gives the same derivative
+at both probe amplitudes.
+
+```@example calibration
+modal = AOC.prepare(R.ModalReconstructor(1:2, 1:2; rtol=1e-10),
+                    R.ReconstructorSpecification(2, 2))
+pokes = R.ModalReconstructorInputs(; full_poke=response, half_poke=response)
+destination = AOC.allocate_result(modal)
+@assert AOC.process!(destination, modal, pokes) === destination
+@assert destination.recovery ≈ [1.0 0.0; 0.0 1.0]
+@assert AOC.reconstructor(destination) == AOC.process(modal, pokes).reconstructor
+destination.derivative_error
+```
+
 For another package, define a method and a concrete plan, extend `AOC.prepare`,
 then implement either `AOC.process` alone or both storage constructors and
 four-argument `AOC.process!`. Use `nothing` for empty scratch. Verify both

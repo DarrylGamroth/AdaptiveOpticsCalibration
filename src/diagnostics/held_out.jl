@@ -9,7 +9,9 @@ Each branch uses the common promoted floating-point type of all matrices and
 residuals, including for multiplication. Branches accumulate in supplied order.
 Inputs and estimates must be finite. The error is relative to the commanded norm.
 Use `process(plan, (reconstructors, residuals, command))` to obtain a new
-product. This calculation has no in-place form.
+named tuple. For `process!`, `AdaptiveOpticsCalibration.allocate_result(plan)`
+provides Float64 storage for the estimate and error. Pass the desired floating
+type as a second argument to allocate wider storage. Narrowing is rejected.
 """
 struct HeldOutReconstruction <: AbstractCalibrationMethod end
 
@@ -57,8 +59,8 @@ end
 Measure the corrected-to-uncorrected piston-removed RMS ratio over the same
 pupil support. Prepare with the number of supported pixels and process
 `(before, after)` vectors of OPD relative to the same flat reference.
-The before norm is floored at `eps(Float64)`. This scalar calculation
-supports only `process(plan, (before, after))`.
+The before norm is floored at `eps(Float64)`. The allocating call returns a scalar.
+Use a writable `Ref` for `process!` and read the ratio with `result[]`.
 """
 struct PupilResidualRatio <: AbstractCalibrationMethod end
 
@@ -82,3 +84,42 @@ function process(
 end
 
 piston_removed_norm(residual) = norm(residual .- sum(residual) / length(residual))
+
+mutable struct HeldOutReconstructionDestination{T<:AbstractFloat}
+    estimate::Vector{T}
+    reconstruction_error::T
+end
+
+allocate_result(plan::HeldOutReconstructionPlan, ::Type{T}=Float64) where {T<:AbstractFloat} =
+    HeldOutReconstructionDestination(zeros(T, plan.modes), T(NaN))
+allocate_workspace(::HeldOutReconstructionPlan) = nothing
+
+function process!(
+    result::HeldOutReconstructionDestination{T},
+    ::Nothing,
+    plan::HeldOutReconstructionPlan,
+    inputs::Tuple{Tuple,Tuple,AbstractVector},
+) where {T}
+    length(result.estimate) == plan.modes ||
+        throw(DimensionMismatch("held-out estimate must match the prepared mode count"))
+    matrices, residuals, command = inputs
+    _mightalias_any(result.estimate, (matrices..., residuals..., command)) &&
+        throw(ArgumentError("held-out estimate must not alias inputs"))
+    candidate = process(plan, inputs)
+    promote_type(T, eltype(candidate.estimate), typeof(candidate.reconstruction_error)) === T ||
+        throw(ArgumentError("held-out destination would narrow the estimate or error"))
+    copyto!(result.estimate, candidate.estimate)
+    result.reconstruction_error = candidate.reconstruction_error
+    return result
+end
+
+allocate_result(::PupilResidualRatioPlan) = Ref(NaN)
+allocate_workspace(::PupilResidualRatioPlan) = nothing
+
+function process!(result::Ref{T}, ::Nothing, plan::PupilResidualRatioPlan, inputs) where {T}
+    ratio = process(plan, inputs)
+    promote_type(T, typeof(ratio)) === T ||
+        throw(ArgumentError("pupil destination would narrow the ratio"))
+    result[] = ratio
+    return result
+end

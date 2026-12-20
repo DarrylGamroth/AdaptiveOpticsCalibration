@@ -12,6 +12,7 @@ import ..AdaptiveOpticsCalibration:
     AbstractCalibrationMethod,
     AbstractCalibrationPlan,
     _checked_extent,
+    _mightalias_any,
     _any_cross_alias,
     _any_pair_alias,
     allocate_result,

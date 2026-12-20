@@ -58,6 +58,16 @@ separately justified algorithm-specific owner.
 
 ## Implementation
 
+- Support Julia 1.13 and newer compatible releases. Keep package, manual,
+  accelerator test environments and CI aligned with this minimum.
+- Subtract integer detector counts exactly before floating division. Convert
+  modal and nulling inputs to the prepared precision before the solve.
+- Check structured result and scratch storage against prepared coefficients
+  before writing on both scalar and KernelAbstractions paths.
+- Preserve existing allocating return types. For reusable plans, supply both
+  storage constructors, test `supports_inplace`, and document any difference
+  between a fresh product and its writable destination.
+
 - Use multiple dispatch and parametric concrete types.
 - Do not store `Any`, abstract element types, or uninstantiated parametric
   families in execution owners.
@@ -71,6 +81,17 @@ separately justified algorithm-specific owner.
 - Keep core free of file formats and serialization policy.
 
 ## Validation
+
+- Check signed differences at integer limits and large common biases. Test
+  both directions of mixed precision and a fit whose inverse exceeds Float32.
+- Compare `process` with both `process!` forms. Reuse destinations, replace
+  scratch, reject incompatible storage and verify results after rejection.
+  Exercise zonal and Hadamard aliases on scalar CPU and KernelAbstractions CPU.
+- Cross-check AO numerical changes with SPECULA where applicable. Record the
+  revision, mapped inputs, agreement and cases needing independent checks.
+- Run the manual examples with `julia --startup-file=no --project=docs docs/make.jl`
+  after instantiating the docs project. CI requires line coverage above 90%
+  across `src` and `ext`.
 
 - Add focused CPU tests for normal, boundary, and invalid inputs.
 - Use justified numerical tolerances and deterministic fixtures.

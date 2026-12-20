@@ -17,7 +17,7 @@ Add the public release directly from Julia's package manager.
 ```julia
 using Pkg
 Pkg.add(url="https://github.com/DarrylGamroth/AdaptiveOpticsCalibration.git",
-        rev="v0.18.1")
+        rev="v0.18.2")
 ```
 
 With the [DarrylGamrothRegistry](https://github.com/DarrylGamroth/PackageRegistry)
@@ -63,12 +63,16 @@ result = process(plan, inputs)  # [1.0, -2.0]
 
 Most plans can also write into an existing result. Use
 `AdaptiveOpticsCalibration.supports_inplace(plan)` to check before reusing storage.
-`ModalReconstructor`, `MeasurementNulling`, `ProjectedReconstructor`,
-`SlopeNoise`, `HeldOutReconstruction` and
-`PupilResidualRatio` support only the allocating form above.
+`ProjectedReconstructor` and `SlopeNoise` support only the allocating form.
+On `main`, four additional plans support reuse after v0.18.2.
+For `ModalReconstructor`, `MeasurementNulling` and `HeldOutReconstruction`,
+`process` returns a named tuple. For `PupilResidualRatio` it returns a scalar.
+Use `allocate_result` for a writable destination in all four cases and read
+the pupil ratio with `result[]`.
 
 ```julia
 if AdaptiveOpticsCalibration.supports_inplace(plan)
+    result = AdaptiveOpticsCalibration.allocate_result(plan)
     process!(result, plan, inputs)
 end
 ```

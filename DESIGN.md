@@ -101,9 +101,42 @@ statistics needed for extraction. Its three-argument method needs no scratch.
 `allocate_result` and `allocate_workspace`. These public, non-exported
 constructors advertise support for caller-owned results. A plan without
 scratch can return `nothing` from `allocate_workspace`. Allocating-only plans
-specialize `process` directly. This applies to `ModalReconstructor`,
-`MeasurementNulling`, `ProjectedReconstructor`, `SlopeNoise`,
-`HeldOutReconstruction` and `PupilResidualRatio`.
+specialize `process` directly. These are `ProjectedReconstructor` and `SlopeNoise`.
+
+### Optical calibration contracts
+
+For positive probe amplitude a, each response derivative is
+(y₊ − y₋)/(2a) in measurement units per command unit. Integer counts are
+subtracted exactly before floating division so a one-count difference survives
+a large bias. A floating destination preserves the sign. Zonal and balanced
+Hadamard estimators check all writes before processing. Output, staging and
+kernel validity buffers must be mutually disjoint and independent of prepared
+amplitudes and reciprocal scales, including host and backend copies. A rejected
+alias leaves the product status, coefficients and next valid estimate intact.
+
+Modal fitting and measurement nulling convert inputs to the specification's
+floating type T before solving. For full and half amplitude derivatives D and H,
+the full response determines the fit R. Unowned rows of R are zero. Recovery is
+R D and derivative error is ‖D − H‖ / max(‖H‖, eps(T)). Nulling solves for the
+owned contributions to unowned measurements, subtracts those contributions in
+command space and scales each column to unit maximum absolute command.
+
+Use `allocate_result(plan)` for a writable destination. The following four plans
+accept `nothing` as workspace. Solves can allocate intermediates. They validate
+the candidate before publishing it to reusable storage.
+
+| Method | Fresh result from `process` | Destination for `process!` |
+|---|---|---|
+| ModalReconstructor | Named tuple in T | Same fields and inverse accessors, fixed array sizes |
+| MeasurementNulling | Named tuple in T with integer mode indices | Same fields, projection storage follows the command row count |
+| HeldOutReconstruction | Named tuple with estimate in promoted branch precision and relative command error | Float64 by default, or `allocate_result(plan, T)`. Reject narrowing of either field. |
+| PupilResidualRatio | Scalar ratio of piston-removed norms over common pupil support, denominator floored at eps(Float64) | Writable `Ref`, read with `result[]`. Reject narrowing. |
+
+Test signed limits and large detector biases, promotion before inversion,
+repeated calls with replacement scratch, and preservation of storage after
+invalid inputs. Exercise both structured estimators on the scalar and
+KernelAbstractions CPU paths. Device validation requires separate hardware
+runs. See [the numerical comparisons](MIGRATION.md#optical-calibration-checks).
 
 ## Namespaces
 

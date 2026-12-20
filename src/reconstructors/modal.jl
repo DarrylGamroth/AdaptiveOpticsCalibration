@@ -10,7 +10,9 @@ modal partition, cutoff and acceptance thresholds.
 
 Use `process(plan, ModalReconstructorInputs(; full_poke, half_poke))`.
 The tuple form `process(plan, (full_poke, half_poke))` takes the same order.
-This calculation returns a new product and has no in-place form.
+For repeated calls, use `process!(destination, plan, inputs)` with
+`destination = AdaptiveOpticsCalibration.allocate_result(plan)`. It exposes
+the same fields as the named tuple returned by `process`.
 """
 struct ModalReconstructor{O,F,R,T<:AbstractFloat} <: AbstractCalibrationMethod
     owned_modes::O
@@ -168,7 +170,9 @@ their measured response. Use a full-row-rank TSVD of the owned response and
 normalize every resulting command column by its maximum absolute value.
 Use `process(plan, (commands, interaction))`. Commands and responses must be
 finite in the specification's precision, which also determines the result
-precision. This calculation has no in-place form.
+precision. Use `AdaptiveOpticsCalibration.allocate_result(plan)` for
+`process!`. The projection acquires its row count on the first call and
+is replaced only when that count changes.
 """
 struct MeasurementNulling{O,T<:AbstractFloat} <: AbstractCalibrationMethod
     owned_modes::O
@@ -230,4 +234,126 @@ function process(
         owned_response, unowned_response,
         retained_rank=rank, owned_modes=copy(plan.owned), unowned_modes=copy(plan.unowned),
     )
+end
+
+# Keep the allocating named tuples and their destructuring contract. Stage each
+# solve with process so a failed fit leaves the previous destination intact.
+mutable struct ModalReconstructorDestination{T}
+    reconstructor::Matrix{T}
+    selection::Matrix{T}
+    recovery::Matrix{T}
+    recovery_error::T
+    derivative_error::T
+    cross_talk::T
+    retained_rank::Int
+    singular_values::Vector{T}
+end
+
+reconstructor(result::ModalReconstructorDestination) = result.reconstructor
+singular_values(result::ModalReconstructorDestination) = result.singular_values
+effective_rank(result::ModalReconstructorDestination) = result.retained_rank
+
+function allocate_result(plan::ModalReconstructorPlan{<:SVDReconstructorPlan{T}}) where {T}
+    return ModalReconstructorDestination(
+        zeros(T, plan.modes, plan.measurements), zeros(T, plan.modes, plan.modes),
+        zeros(T, plan.modes, plan.modes), T(NaN), T(NaN), T(NaN), 0,
+        zeros(T, plan.inverse.singular_count),
+    )
+end
+
+allocate_workspace(::ModalReconstructorPlan) = nothing
+
+function process!(
+    result::ModalReconstructorDestination,
+    ::Nothing,
+    plan::ModalReconstructorPlan,
+    (full_poke, half_poke)::Tuple{AbstractMatrix{T},AbstractMatrix{T}},
+) where {T<:AbstractFloat}
+    return process!(result, nothing, plan, ModalReconstructorInputs(; full_poke, half_poke))
+end
+
+function process!(
+    result::ModalReconstructorDestination{T},
+    ::Nothing,
+    plan::ModalReconstructorPlan{<:SVDReconstructorPlan{T}},
+    inputs::ModalReconstructorInputs,
+) where {T}
+    size(result.reconstructor) == (plan.modes, plan.measurements) &&
+        size(result.selection) == size(result.recovery) == (plan.modes, plan.modes) &&
+        length(result.singular_values) == plan.inverse.singular_count ||
+        throw(DimensionMismatch("modal result must match the prepared dimensions"))
+    outputs = (result.reconstructor, result.selection, result.recovery, result.singular_values)
+    sources = (inputs.full_poke, inputs.half_poke, plan.owned, plan.fitted, plan.unowned)
+    if !(plan.recovery_modes isa Colon)
+        sources = (sources..., plan.recovery_modes)
+    end
+    (_any_pair_alias(outputs) || _any_cross_alias(outputs, sources)) &&
+        throw(ArgumentError("modal result must own disjoint storage"))
+    fit = process(plan, inputs)
+    copyto!(result.reconstructor, fit.reconstructor)
+    copyto!(result.selection, fit.selection)
+    copyto!(result.recovery, fit.recovery)
+    copyto!(result.singular_values, fit.singular_values)
+    result.recovery_error = fit.recovery_error
+    result.derivative_error = fit.derivative_error
+    result.cross_talk = fit.cross_talk
+    result.retained_rank = fit.retained_rank
+    return result
+end
+
+mutable struct MeasurementNullingDestination{T}
+    projection::Matrix{T}
+    coefficients::Matrix{T}
+    scales::Vector{T}
+    relative_null_residual::T
+    owned_response::Matrix{T}
+    unowned_response::Matrix{T}
+    retained_rank::Int
+    owned_modes::Vector{Int}
+    unowned_modes::Vector{Int}
+end
+
+function allocate_result(plan::MeasurementNullingPlan{<:SVDReconstructorPlan{T}}) where {T}
+    owned, unowned = length(plan.owned), length(plan.unowned)
+    return MeasurementNullingDestination(
+        zeros(T, 0, plan.modes), zeros(T, owned, unowned), zeros(T, plan.modes), T(NaN),
+        zeros(T, plan.measurements, owned), zeros(T, plan.measurements, unowned),
+        0, copy(plan.owned), copy(plan.unowned),
+    )
+end
+
+allocate_workspace(::MeasurementNullingPlan) = nothing
+
+function process!(
+    result::MeasurementNullingDestination{T},
+    ::Nothing,
+    plan::MeasurementNullingPlan{<:SVDReconstructorPlan{T}},
+    inputs::Tuple{AbstractMatrix,AbstractMatrix{<:AbstractFloat}},
+) where {T}
+    owned, unowned = length(plan.owned), length(plan.unowned)
+    size(result.coefficients) == (owned, unowned) && length(result.scales) == plan.modes &&
+        size(result.owned_response) == (plan.measurements, owned) &&
+        size(result.unowned_response) == (plan.measurements, unowned) &&
+        length(result.owned_modes) == owned && length(result.unowned_modes) == unowned ||
+        throw(DimensionMismatch("nulling result must match the prepared dimensions"))
+    outputs = (result.projection, result.coefficients, result.scales, result.owned_response,
+        result.unowned_response, result.owned_modes, result.unowned_modes)
+    sources = (inputs..., plan.owned, plan.unowned)
+    (_any_pair_alias(outputs) || _any_cross_alias(outputs, sources)) &&
+        throw(ArgumentError("nulling result must own disjoint storage"))
+    fit = process(plan, inputs)
+    if size(result.projection) == size(fit.projection)
+        copyto!(result.projection, fit.projection)
+    else
+        result.projection = fit.projection
+    end
+    copyto!(result.coefficients, fit.coefficients)
+    copyto!(result.scales, fit.scales)
+    copyto!(result.owned_response, fit.owned_response)
+    copyto!(result.unowned_response, fit.unowned_response)
+    copyto!(result.owned_modes, fit.owned_modes)
+    copyto!(result.unowned_modes, fit.unowned_modes)
+    result.relative_null_residual = fit.relative_null_residual
+    result.retained_rank = fit.retained_rank
+    return result
 end

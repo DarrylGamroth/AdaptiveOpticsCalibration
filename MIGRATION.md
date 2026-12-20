@@ -46,3 +46,23 @@ covers all three forms.
 Modal reconstruction and measurement nulling now use the precision in the
 specification. Choose that precision explicitly if callers previously relied
 on wider input arrays to promote a result.
+
+## Optical calibration checks
+
+The allocating optical calls retain their named tuples and scalar pupil
+ratio. Call `AdaptiveOpticsCalibration.allocate_result(plan)` to obtain a
+writable destination. The manual includes a [reuse example](docs/src/index.md).
+
+The CPU regression fixtures use these reference results from SPECULA
+`d36e8d20eb541b5d32341baba696fb295116b399` in double precision.
+
+| Reference calculation | Mapping and expected result |
+|---|---|
+| ImCalibrator | One mode at ±0.5 with slope vectors [1, 3] and [3, 1] gives [−2, 2]. Repeating 3 and 1 over two slopes gives 2 per row. |
+| Intmat.pseudo_invert | Keep all singular values. Promote the represented Float32 value 1e−40 before inversion. The inverse is approximately 1.00000539 × 10⁴⁰ with unit recovery. For diag(1, 2), the inverse sends [0.5, −0.25] to [0.5, −0.125]. |
+| Modalrec | Concatenate the held-out branches as diag(0.5, 1). Residuals [−2, 3] give [−1, 3]. |
+
+The Julia tests independently check integer widening, Hadamard signs,
+row selection, projection normalization, storage reuse and alias rejection.
+For the pupil ratio, subtracting the means from [2, 4] and [8, 9] gives
+a corrected-to-initial norm ratio of 0.5. Constant inputs cover the floor.
