@@ -30,6 +30,7 @@ end
         Reconstructors.EmpiricalPlan, Reconstructors.ProjectedPlan, ShackHartmann.SlopeNoisePlan,
         IM.PairwisePlan, ModalBases.PartialKLPlan,
         Reconstructors.StreamedPlan, Reconstructors.ChoicePlan, AOC.Misregistration.RegistrationPlan,
+        Reconstructors.SharedStencilPlan,
     ))
     families = Set{Type}()
     for name in names(AOC)

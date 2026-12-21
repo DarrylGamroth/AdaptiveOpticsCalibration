@@ -102,7 +102,7 @@ statistics needed for extraction. Its three-argument method needs no scratch.
 constructors advertise support for caller-owned results. A plan without
 scratch can return `nothing` from `allocate_workspace`. Allocating-only plans
 specialize `process` directly. These are `ProjectedReconstructor`, `EmpiricalCorrection`, `PairwiseDecode`,
-`PartialKL`, `StreamedCorrection`, `StreamingRegistration`, `RepresentationChoice` and `SlopeNoise`.
+`PartialKL`, `StreamedCorrection`, `StreamingRegistration`, `RepresentationChoice`, `SharedStencilFit` and `SlopeNoise`.
 
 ### Optical calibration contracts
 
