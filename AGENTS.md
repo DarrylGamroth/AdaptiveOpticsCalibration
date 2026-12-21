@@ -251,3 +251,11 @@ separately justified algorithm-specific owner.
   and residual rank against explicit matrices. Reject aliases before writes.
 - Separate reusable workspace from borrowed factors. Check independent solves,
   allocation scaling and synchronized CPU and CUDA products at WP31 sizes.
+
+## WP44 separable reconstruction
+
+- Compare the assembled operator, including masked channel order, sparse
+  support, protected moments and flat response. Bases can differ by sign.
+- Report fit agreement, dense approximation error and application roundoff
+  separately. Record the metric, ranks, precision and probe. Keep offline CPU
+  fitting distinct from qualification of online application and feedback.

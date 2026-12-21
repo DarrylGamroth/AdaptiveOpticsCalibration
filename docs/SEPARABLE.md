@@ -3,7 +3,7 @@
 Use this CPU fit when the sensor and output coordinates can be registered to
 two rectangular grids. Columns of R are selected measurements ordered by site
 within channel. Rows are corrector coordinates in one common unit. Keep the
-original interaction matrix D and regularized inverse R for diagnostics and
+original interaction matrix A and regularized inverse R for diagnostics and
 fallback. The bare grid uses unweighted error on observed pairs. Noise weights
 can enter upstream through R. The fit itself does not whiten the residual.
 
@@ -50,28 +50,12 @@ to the caller. The normalized errors divide by ‖R‖ꜰ. They cover the separa
 part, the full residual and the full residual applied to the unit flat.
 They exclude rounding from application kernels. Singular-vector orientations
 and sparse ties may depend on the numerical library. Compare the reconstructed
-operator rather than individual factors. Dense intermediates can exceed the
+operators to account for these ambiguities. Dense intermediates can exceed the
 size of R. No bounded-allocation or accelerator execution is claimed.
 
-Select parameters on held-out disturbances and noise, evaluating ‖(R − R̂)D‖ꜰ for the interaction matrix D,
+Select parameters on held-out disturbances and noise, evaluating ‖(R − R̂)A‖ꜰ,
 reference leakage, projected response, clipping, closed-loop residual and timing.
 A good matrix norm alone cannot establish stability or optical equivalence.
-
-## Validation and origin
-
-The Julia reference uses a full initial SVD and Float64 work arrays.
-The synthetic tests exercise the fitted operator with independent inputs.
-
-The SPECULA CPU cross-check used revision
-`d36e8d20eb541b5d32341baba696fb295116b399`, the
-`iteras.lib.graph_matmul.matmul` operation used by `Modalrec.trigger_code`,
-and a Float64 standard normal input (NumPy default_rng seed 43). Use the
-flattened channel-major input as the slope vector and the independently
-expanded sum of Kronecker, sparse and low-rank matrices as the reconstructor.
-The maximum difference from applying the factors to scattered planes was
-below 4 × 10⁻²² m OPD. This checks orientation and application. The SPECULA
-operation has no corresponding masked factor fit. The package tests also
-check exact two-channel products, permuted masks and protected responses.
 
 ## Weighting by sensor noise and physical influence
 
@@ -132,3 +116,79 @@ Use the shared allocating and mutating interface. Explicit workspace is
 The numerical tests compare the published products with direct equations,
 a residual SVD, protected responses and an analytic unequal-noise support
 example. The CPU method has no corresponding masked optimizer in SPECULA.
+
+## Four-channel validation
+
+### Origin and comparison of fits
+
+The masked rearrangement and protected residual follow the four-channel
+simulation study in `adaptive-optics-simulations` at
+`83c846f27d515e4a23012d8e18e8c170ec53df12`. The experiment scripts were
+untracked at that revision. Their SHA-256 digests identify the source files
+under `benchmarks/rtc-reconstruction-20261219/gpi2-four-channel/`.
+
+| File | SHA-256 |
+|---|---|
+| `fit.py` | `e7e9e8cae5c1c028cf5ceebbbcd028124c0b1927b61db8f7ba72cff93c26c4b8` |
+| `protect.py` | `9f4cc986f8a6503c5b0a89d88aa7f0e8bf3c21af3a7b48670e36bd44ae3c8b6c` |
+
+Julia uses a full initial SVD, Float64 work arrays and unscaled flat
+factors. The original scripts used a randomized sketch and reciprocal
+scaling by 10⁹ on the flat factors. For the example counts (4, 64, 64),
+the original study reported ‖R̂Julia − R̂study‖ꜰ / ‖R‖ꜰ ≤ 1.35 × 10⁻⁷.
+This compares two fits. The CPU replay below checked the script digests
+and recomputed the Julia fits. It did not regenerate the randomized fit.
+
+### Application check
+
+The [SPECULA CPU reference](https://github.com/ArcetriAdaptiveOptics/SPECULA/blob/d36e8d20eb541b5d32341baba696fb295116b399/iteras/lib/graph_matmul.py)
+uses `iteras.lib.graph_matmul.matmul` as in `Modalrec.trigger_code`.
+Draw x with `numpy.random.default_rng(43).standard_normal(11104)` in
+channel-major order. Apply the factors to scattered planes in Float64.
+Independently expand each observed coefficient as the sum of vertical
+and horizontal factor products, add the indexed sparse entries and the
+dense product of the thin factors, then pass the assembled R̂ and x to
+SPECULA. Compare the two output vectors. SPECULA checks multiplication
+and orientation here. It has no equivalent masked optimizer.
+
+The original record reported maximum absolute differences below
+4 × 10⁻²² m OPD for the bare fit and 3.1 × 10⁻²² m OPD for the three
+weighted cases below. The fresh replay produced larger absolute differences.
+The cause of that discrepancy is unresolved. Treat the original figures as
+observations from that run, not acceptance thresholds.
+
+### CPU replay on the updated branch
+
+The replay used AOC `49ec857`, Julia 1.13.5, NumPy 2.2.4 and SPECULA
+`d36e8d20eb541b5d32341baba696fb295116b399`. The external calibration
+inputs are not distributed with the package.
+
+- Select the last 1,412 rows of the inverse after the first 97 commands.
+  Each of four channels contributes 2,776 sites on a 60 × 60 grid. Use
+  the registered 48 × 48 output grid, 28 protected moments and normalized
+  flat from the study. Convert zero-based row-major grid offsets to one-based
+  Cartesian coordinates, preserving the listed order.
+- Fit with six bare refinements per rank. Use the resulting channel factors
+  to initialize four weighted refinements for each rank. Reuse the refined
+  rank-four base for the larger sparse support. Publish Float32 factors.
+  Recompute the illuminated piston-removed Gram matrix and diagonal noise
+  from the flat using the study's geometry and light model on the CPU
+  with NumPy in place of CuPy.
+- Counts are (rank per channel, sparse entries per row, extra residual rank).
+  Relative application error divides the output difference norm by ‖R̂x‖₂.
+  The final column measures the unweighted error against the original
+  inverse, even for weighted fits.
+
+| Fit | Counts | Max absolute difference (m OPD) | Relative application error | ‖R − R̂‖ꜰ / ‖R‖ꜰ |
+|---|---|---:|---:|---:|
+| Bare | 4, 64, 64 | 2.06 × 10⁻²¹ | 3.66 × 10⁻¹⁵ | 19.13% |
+| Weighted | 4, 64, 64 | 2.04 × 10⁻²¹ | 3.46 × 10⁻¹⁵ | 22.20% |
+| Weighted | 4, 256, 128 | 1.88 × 10⁻²¹ | 3.30 × 10⁻¹⁵ | 17.61% |
+| Weighted | 16, 128, 64 | 1.77 × 10⁻²¹ | 3.60 × 10⁻¹⁵ | 19.42% |
+
+Across these fits, ‖E f‖₂ / ‖R‖ꜰ was below 10⁻¹⁰ for the unit flat
+and ‖Qᵀ E‖ꜰ / ‖R‖ꜰ was below 5.1 × 10⁻⁹ for orthonormal Q. The
+application check uses one probe. It cannot establish closed-loop accuracy,
+stability or execution cost. The [package tests](../test/separable.jl)
+cover synthetic operators, permuted masks and protected responses without
+the external data.

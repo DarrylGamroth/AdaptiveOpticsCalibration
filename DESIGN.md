@@ -491,6 +491,12 @@ A `SeparableReconstructor` prepared with a bare `SeparableGrid` allocates
 its result. With a `SeparableMetric` the coefficient precision and protected
 dimension are known during preparation, so the caller can reuse the result.
 Both forms can allocate dense intermediate matrices during fitting.
+The [separable fit](docs/SEPARABLE.md) compresses a supplied calibrated
+inverse on the CPU. The product retains channel factors, a row-sparse
+correction and a residual protecting specified output moments and a flat.
+The workspace guarantees for applying a prepared grid map do not bound the
+memory needed to fit these coefficients. Use the dense inverse to assess
+approximation error independently of factor application roundoff.
 
 ## Operator-based calibration
 
