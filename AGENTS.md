@@ -223,3 +223,13 @@ separately justified algorithm-specific owner.
 - AOS owns the stochastic screen. Exercise paired CPU and CUDA fixtures on
   rtc with scalar indexing off. Record revisions, dimensions, precision,
   errors, preparation, synchronized reuse and memory scope.
+
+## WP31 representation assessment
+
+- Compare the same physical map and precision. Check a held-out input and
+  its adjoint against an independent CPU equation before reporting timing.
+  Keep model error distinct from roundoff and include all borrowed factors.
+- Run one benchmark process at a time on rtc. Record versions, resource
+  contention, setup, workspace, synchronized reuse, allocations and spread.
+  Disable scalar CUDA indexing. Vary size, rank and reuse before recommending
+  a strategy. Report inconclusive comparisons and retain explicit selection.

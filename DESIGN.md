@@ -714,3 +714,111 @@ sampling and random process remain in AOS. Calibration never imports AOS.
   Compare with the scalar reference including an incomplete final block.
   Account for resident storage and scratch separately.
 * **WP30.** Screen predictor preparation and simulation stay in AOS.
+
+## WP31 representation assessment
+
+For a sample-by-command map M and command-by-mode map V, compare a
+materialized basis B = MV with M(Vx). With m samples, n modes and k
+intermediate commands the coefficient counts are mn and k(m+n).
+The latter saves coefficients exactly when k < mn/(m+n). Latency also
+depends on preparation, validation, memory traffic and synchronization.
+
+Test the structured action vec(A X Bᵀ) against its explicit Kronecker
+matrix. For empirical correction, compare the corrected action against
+the corrected dense reference. Report the uncorrected model discrepancy
+separately on held-out vectors. Rank is a property of each fixture.
+Use setup + N × median application time for N uses from common inputs.
+Report the interval of observed crossovers and the memory required for
+each option. No automatic policy, scientific tolerance or default changes.
+
+### WP31 results and selection guidance
+
+The 2026-12-21 UTC run on rtc used public AOC 6bdb5cc and AOS 64c4a515
+(both clean on codex/wp19-24 before WP31), with the benchmark changes
+in this tree. Julia 1.13.5, OpenBLAS ILP64, KernelAbstractions 0.10.9,
+CUDA.jl 6.6.0, runtime 13.5, driver 620.70.10, Linux 6.12.122+deb13-amd64,
+Ryzen 9 9950X3D, CPU 14, powersave governor and RTX 3080 10 GiB.
+One Julia and BLAS thread, one operation outstanding, scalar CUDA indexing
+disabled. The host was shared. We excluded a run with a second GPU job.
+One-second process samples can miss short overlaps and memory peaks.
+
+Use sibling public checkouts AOC and AOS, and a temporary Julia environment.
+
+```sh
+export JULIA_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1
+julia --startup-file=no --project=env -e '
+    using Pkg
+    Pkg.develop([PackageSpec(path="AOC"), PackageSpec(path="AOS")])
+    Pkg.add(["CUDA", "DelimitedFiles", "KernelAbstractions"])'
+for backend in cpu cuda
+do
+    taskset -c 14 julia --startup-file=no --project=env AOC/benchmark/representation_costs.jl "$backend"
+done
+WP31_BLOCKING=1 taskset -c 14 julia --startup-file=no --project=env AOC/benchmark/representation_costs.jl cuda
+```
+
+Times in µs include the final stream wait. The CUDA column below uses
+a blocking final wait. The TSV also includes the default cooperative wait.
+After compilation and warmup we reversed order in round two of three.
+Setup has one timed call per round. Application has 11. We report pooled
+medians, with raw samples in execution order for dispersion and maxima.
+Host bytes measure a separate warmed call excluding the final wait.
+Setup rows use zero placeholders for error and array sizes. Payloads
+exclude shared inputs, products, library pools and allocator overhead.
+These closed-loop timings cannot establish fixed-rate deadlines.
+
+See [raw measurements](benchmark/wp31.tsv). CPU and CUDA runs reached
+sampled host VmHWM of 1,120,304 and 2,345,268 KiB respectively, including
+runtime and compilation. CUDA process memory reached 1,712 MiB.
+Float32 forward and transpose relative errors stayed below 8 × 10⁻⁷
+against CPU Float64 equations for the same rounded inputs. The 2 × 10⁻⁵
+guard allows different reduction orders. Synthetic dimensions stress
+memory traffic and do not prescribe the rank of a particular instrument.
+
+| Modal m × n | k | Dense / factors MiB | CPU dense / factored | CUDA dense / factored |
+|---|---:|---:|---:|---:|
+| 512 × 256 | 32 | 0.5 / 0.094 | 3.16 / 0.85 | 13.29 / 73.56 |
+| 512 × 256 | 192 | 0.5 / 0.56 | 3.10 / 3.80 | 10.53 / 54.40 |
+| 4096 × 2048 | 64 | 32 / 1.5 | 392.85 / 13.71 | 57.70 / 57.90 |
+| 4096 × 2048 | 512 | 32 / 12 | 427.82 / 111.46 | 59.52 / 84.86 |
+| 4096 × 2048 | 1536 | 32 / 36 | 526.86 / 518.18 | 57.01 / 105.92 |
+| 8192 × 4096 | 128 | 128 / 6 | 2856.47 / 49.37 | 201.48 / 68.90 |
+| 8192 × 4096 | 1024 | 128 / 48 | 3034.17 / 693.75 | 200.51 / 127.42 |
+
+Dense uses raw mul! on the precomputed basis. ModalSynthesis includes
+finite checks and staging, with 4(m+k) bytes of scratch. Both start
+from resident M and V. Dense storage assumes those can be released after
+multiplication. The sizes add during construction. On CPU the 1536 case
+has overlapping round medians (384–597 vs 428–561 µs). Prefer dense there
+only when saving resident memory warrants construction. CUDA at k = 512
+cost 505.61 µs to materialize versus 2.33 to prepare factors. With that
+wait policy, dense recovers the difference after about 20 calls. At
+8192 × 4096 both tested factorizations won even after setup. For the
+128-command dense case the default CUDA wait measured 7999.64 µs
+versus 201.48 blocking. This is host-observed service time. Do not use
+it to infer device bandwidth or a universal crossover.
+
+| Grid side | CPU dense / structured | CUDA dense / structured | CPU folded / hybrid | CUDA folded / hybrid |
+|---|---:|---:|---:|---:|
+| 16 | 1.58 / 0.15 | 10.37 / 21.18 | 1.58 / 0.36 | 10.15 / 46.67 |
+| 32 | 27.52 / 0.71 | 14.24 / 19.09 | 27.39 / 1.47 | 14.24 / 44.85 |
+| 48 | 180.97 / 2.10 | 39.77 / 20.25 | 187.34 / 3.50 | 40.04 / 46.11 |
+| 64 | 934.08 / 3.62 | 103.81 / 21.12 | 1051.78 / 6.78 | 103.91 / 51.80 |
+
+The left pair uses the base model. The right pair includes a rank-eight
+residual on eight known command coordinates, learned from unit probes.
+On held-out inputs the uncorrected discrepancy was 3.19–14.91%, the
+corrected error below 2.1 × 10⁻⁷. Single random probe gain ‖Ry‖/‖y‖
+was 0.975–1.070. This does not bound worst-case noise or establish a rank
+for measured data. Check held-out error before choosing storage.
+
+At side 64 hybrid coefficients require 288 KiB versus 64 MiB folded.
+ResidualAction uses 32,800 bytes of scratch including the transient
+grid product. The base multiply still allocates (16,568 host bytes on
+CPU). CUDA fitting cost 424 µs. Folding shares the fit and adds 20.18 ms
+for host Kronecker construction, upload and device correction. Even at
+side 48 the 2.30 ms folding cost needs roughly 380 calls to recover.
+The grid crossover on CUDA lies between sides 32 and 48, the corrected
+one between 48 and 64. CPU favored structured and hybrid throughout.
+Prioritize a reusable grid intermediate if repeated allocations matter.
+Retain explicit selection and benchmark the actual deployment wait policy.
