@@ -6,6 +6,18 @@ package under the [MIT license](../LICENSE) and is the source for the active
 Julia registry entries. The separate private development repository retains
 the earlier integration history and historical release trees.
 
+## v0.18.8
+
+This release includes the [WP31 representation benchmarks](../DESIGN.md#wp31-representation-assessment)
+at `4c482c6` and the [five calibration fixes](../REVIEW.md#follow-up-to-4c482c6)
+at `fc4fdc2`. It preserves signed probe differences at high detector offsets,
+protects borrowed diagonal weights, rescales tiny least-squares systems
+and avoids overflow in finite central differences. CPU LiFT now honors
+requested damping on successful QR steps, which can change fitted results.
+
+See [MIGRATION.md](../MIGRATION.md#wp31-review-regressions) for the
+independent numerical checks. Julia 1.13 or newer in the 1.x series is required.
+
 ## v0.18.7
 
 This release packages the calibration work from WP25–WP30 at `f8512f1ca9e6`.
