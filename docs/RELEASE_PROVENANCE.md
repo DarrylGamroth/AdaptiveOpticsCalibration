@@ -6,6 +6,18 @@ package under the [MIT license](../LICENSE) and is the source for the active
 Julia registry entries. The separate private development repository retains
 the earlier integration history and historical release trees.
 
+## v0.18.7
+
+This release packages the calibration work from WP25–WP30 at `f8512f1ca9e6`.
+The [bounded calibration methods](src/bounded.md) add nonlinear directional
+LiFT for physical rates with fixed variance, streamed pairwise probe fitting
+and configurable block widths for partial KL and projected reconstruction.
+The dense methods and width-one vector callbacks remain available.
+
+See [MIGRATION.md](../MIGRATION.md#wp2530-numerical-checks) for the CPU and
+CUDA checks, SPECULA comparisons and limitations. Julia 1.13 or newer in
+the 1.x series is required.
+
 ## v0.18.6
 
 This release packages WP19–WP24 at `c9ba99391ef5`. The
