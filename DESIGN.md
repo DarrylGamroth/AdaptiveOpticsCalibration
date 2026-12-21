@@ -102,7 +102,7 @@ statistics needed for extraction. Its three-argument method needs no scratch.
 constructors advertise support for caller-owned results. A plan without
 scratch can return `nothing` from `allocate_workspace`. Allocating-only plans
 specialize `process` directly. These are `ProjectedReconstructor`, `EmpiricalCorrection`, `PairwiseDecode`,
-`PartialKL`, `StreamedCorrection`, `StreamingRegistration`, `RepresentationChoice` and `SlopeNoise`.
+`PartialKL`, `StreamedCorrection`, `StreamingRegistration`, `RepresentationChoice`, `SharedStencilFit` and `SlopeNoise`.
 
 ### Optical calibration contracts
 
@@ -901,3 +901,86 @@ WP31 side-64 Float32 grid. CUDA grid and hybrid calls respectively allocated
 according to CUDA.@allocated. Neither scales with grid size. These counts
 exclude pool reservation and vendor-internal storage. There is no blanket
 zero-allocation claim. WP32 measures complete physical fits separately.
+
+### CPU grid replay
+
+A weighted grid plan borrows read-only geometry. The caller bounds parallel
+cases and gives each case exclusive use of a workspace and result until
+completion. The solver owns no thread pool. Check a masked product and
+adjoint separately from a complete weighted solve. Compare portable and
+native code on identical inputs before considering SIMD specialization.
+The simulation package retains acquisition order, physical state and output
+publication.
+
+#### WP43 grid evidence
+
+[CPU replay](benchmark/cpu_grid.jl) starting from clean main 3a48b621
+in `rtc-main/AdaptiveOpticsCalibration` on `codex/cpu-grid-evidence`.
+The paired AOS baseline was 75b96bc8. This experiment measures a 5×5
+input grid, two rectangular factors and an output mask with every
+seventh sample zero. The 63² grid exercises a vector tail. Check the
+action and adjoint using an explicit Float64 matrix built by scalar
+indexing of each factor. Exercise strided output, overlap rejection
+and subsequent reuse. Compare signed weighted estimates with the dense
+unit-damped normal equations. Each task owns input, result and scratch.
+
+Julia 1.13.5 on rtc, Linux 6.12.122, Ryzen 9 9950X3D (znver5).
+Use CPUs 8 through 8+n−1 on one 32 MiB L3, excluding SMT siblings.
+Boost enabled, amd-pstate-epp powersave governor with performance EPP.
+Clocks were dynamic on a shared host. With an instantiated AOC 0.18.9
+environment, run one process at a time from this repository.
+
+```sh
+export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 JULIA_KA_CPU_THREADS=1
+for n in 1 4; do
+    for cpu in native znver3; do
+        taskset -c 8-$((7+n)) julia --startup-file=no --project=. -t"$n",0 \
+            --gcthreads=1 -C"$cpu" benchmark/cpu_grid.jl "benchmark/grid-$cpu$n.csv"
+    done
+done
+```
+
+The four grid CSVs report 31 warmed trials per row. Each setup constructs
+the whole fixture. Retained bytes cover the owners of the named stage.
+RSS is a process high-water mark. Fit wall time covers one solve per
+worker including task overhead. The small isolated timings use serial
+execution. The isolated scaling pass repeats the same in-place multiply
+without repacking. It reads two T values and writes one per element,
+an algorithmic traffic count only. Hardware counters, executed vector
+counts, effective DRAM traffic and fixed-frequency measurements are
+unavailable. No special alignment is assumed.
+
+For dense Julia vectors, `code_native` on the forward `_product!`
+showed `vmulps zmm1, zmm0, zmmword ptr [rax + 4*rdi]` and
+`vmulpd zmm1, zmm0, zmmword ptr [rax + 8*rdi]`, with narrower cleanup.
+The znver3 target showed YMM and scalar operations. OpenBLAS 0.3.30
+ILP64 selected Cooperlake on this host independently of the Julia
+target. Query `openblas_get_corename64_` on the bundled libopenblas64_
+and use `objdump -M intel --disassemble=sgemm_kernel_COOPERLAKE`
+(and the dgemm equivalent). The kernels contain ZMM vfmadd231ps
+and vfmadd231pd. This confirms availability, without attributing every
+small or skinny product to that microkernel.
+
+| 128² median µs | Native Float32 | znver3 Float32 | Native Float64 | znver3 Float64 |
+|---|---:|---:|---:|---:|
+| Row scaling | 0.53 | 0.63 | 1.11 | 1.32 |
+| Two contractions | 1.00 | 1.00 | 1.98 | 2.03 |
+| Prepared forward | 1.60 | 1.68 | 3.16 | 3.35 |
+| Weighted solve | 85.93 | 87.09 | 256.62 | 263.64 |
+| Four concurrent solves | 90.39 | 90.27 | 258.36 | 264.18 |
+
+The native Float32 fit sustained 11,637 solves/s on one core and
+44,253 on four. The forward action allocated 144 bytes at 128²,
+the isolated scaling pass zero. Multiple factors change with the Julia
+target and the small fit differences do not justify a specialized kernel.
+Keep the existing generic contractions, masked broadcast and solver.
+
+As an additional correctness check run `benchmark/cpu_grid.jl output.csv check`
+for both precisions on a 13² masked grid. On rtc CPU 12 the registered
+0.18.9 library passed under Debian QEMU user 10.0.13 with
+`qemu-x86_64 -cpu Haswell-v4` and the Julia executable directly, bypassing the version
+launcher, using `--startup-file=no --compiled-modules=existing --pkgimages=existing -Cgeneric -t1,0 --gcthreads=1 --compile=min -O0`.
+Julia reported haswell. This is functional validation of the portable
+path under emulation. No separate non-AVX-512 hardware timing was
+available. The PR integrates on d8723e7 after the independent stencil
+change. The benchmark uses the grid API shared by both revisions.

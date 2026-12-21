@@ -172,3 +172,39 @@ with mode count. The CPU methods support Float32 and Float64.
 Modules = [ContrastBudgets]
 Private = false
 ```
+
+## Shared residual stencils
+
+After fitting a base inverse, let E be the remaining error, measured as
+target minus base. For each actuator, register a footprint of nearby
+measurements. Give footprints a common group label only when corresponding
+taps should share a coefficient. For instance, an instrument can separate
+interior, outer-edge and obscuration footprints by projected subpixel position
+and clipping offset. Labels and registration come from calibration geometry.
+
+For each tap and group the least-squares estimate is the mean of its observed
+coefficients in E. A missing tap has index zero and contributes no observation.
+Subtract the stored stencil, then keep the largest remaining coefficients in
+each row. This second step can correct a coefficient inside the footprint.
+
+```@example stencils
+import AdaptiveOpticsCalibration as AOC
+E = Float32[4 -7 1 2; 3 6 5 -4; 1 5 2 -8]
+sites = [1 2 1; 2 0 4; 0 0 2]  # one column per output
+groups = [1, 1, 2]
+method = AOC.Reconstructors.SharedStencilFit(1)
+plan = AOC.prepare(method, (size(E, 2), sites, groups))
+p = AOC.process(plan, E)
+@assert p.bank[:, 1] == [5, -7, 0]
+@assert p.indices == [4 3 3]
+@assert p.weights == [2 5 2]
+p.bank
+```
+
+To reconstruct output i, sum `p.bank[t, p.groups[i]] * x[sites[t, i]]`
+over observed taps t. Add `p.weights[j, i] * x[p.indices[j, i]]` over
+exceptions j. Here x uses the same packed sensor order and whitening as E.
+Keep the footprint map with the resulting coefficients. Fit any protected
+directions to the remaining error after both corrections. A smaller
+coefficient error need not improve closed-loop performance. Compare the
+result with the original inverse at the intended delay and measurement noise.
