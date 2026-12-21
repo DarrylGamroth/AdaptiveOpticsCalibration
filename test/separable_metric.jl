@@ -66,3 +66,15 @@
     @test all(==(8), p.indices)
     @test all(==(1), p.weights)
 end
+
+@testset "Flat response with widely separated noise scales" begin
+    grid = SeparableGrid((1, 2), (1, 1), [CartesianIndex(1, 1), CartesianIndex(1, 2)],
+        [CartesianIndex(1, 1)], 1)
+    method = SeparableReconstructor(rank=1, sparse=0, residual_rank=0, refinements=0)
+    plan = prepare(method, SeparableMetric(grid, [1.0, 1e-160], ones(1, 1), 0))
+    inverse = [1.0 1.0]
+    flat = [0.0, 1.0]
+    fit = process(plan, (inverse, zeros(1, 0), flat, zeros(1, 1, 1, 1), zeros(1, 2, 1, 1)))
+    @test evaluate(fit, flat) ≈ inverse * flat
+    @test fit.flat_error ≤ eps()
+end

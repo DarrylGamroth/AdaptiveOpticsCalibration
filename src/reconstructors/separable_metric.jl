@@ -163,11 +163,15 @@ function metric_corrections!(result, plan, e, q, f)
     result.right[1:(j - 1), :] = q' * e
     e .-= q * (q' * e)
     h = f ./ d
-    h ./= dot(h, h)
+    # A valid, very small noise scale can overflow the squared norm.
+    scale = maximum(abs, h)
+    h ./= scale
+    denominator = scale * dot(h, h)
+    h ./= denominator .* d
     result.left[:, j] = e * f
-    result.right[j, :] = h ./ d
+    result.right[j, :] = h
     if p > 0
-        e .-= (e * f) * (h ./ d)'
+        e .-= (e * f) * h'
         a = root * (e .* d')
         m = size(a, 1)
         z = reverse(eigen!(Symmetric(a * a'), (m - p + 1):m).vectors; dims=2)
