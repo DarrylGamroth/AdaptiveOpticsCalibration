@@ -35,9 +35,11 @@ function Base.getindex(R::ProjectedMap, i::Int, j::Int)
     return dot(view(R.commands, i, :), view(R.measurements, j, :))
 end
 
-struct ProjectedActionPlan{M<:ProjectedMap} <: AbstractCalibrationPlan
+struct ProjectedActionPlan{M<:ProjectedMap,D} <: AbstractCalibrationPlan
     map::M
+    diagnostics::D
 end
+ProjectedActionPlan(map::ProjectedMap) = ProjectedActionPlan(map, nothing)
 
 reconstructor(plan::ProjectedActionPlan) = plan.map
 effective_rank(plan::ProjectedActionPlan) = size(plan.map.commands, 2)
@@ -196,4 +198,115 @@ function mul!(y::AbstractVector, Rt::Adjoint{<:Any,<:ProjectedMap}, x::AbstractV
     coefficients = similar(R.commands, size(R.commands, 2))
     mul!(coefficients, R.commands', x)
     return mul!(y, R.measurements, coefficients)
+end
+
+"""
+    ProjectedTrial(response, variances, nuisance, trial; valid, scale=nothing, command_modes=nothing, block_size=1)
+
+Fit ProjectedAction in the supplied command trial space. Use same-device dense
+arrays, diagonal noise variances and a Boolean measurement mask. The response
+needs real vector products in both directions at width one. Larger
+block_size values require matrix products in both directions. For a proper subspace,
+supply the largest singular value of the valid whitened response before
+nuisance rejection as scale. Supply independent command_modes for folding.
+
+The prepared plan's diagnostics give trial dimension, retained rank, scale
+and the relative Frobenius norm of discarded command components of the
+whitened adjoint on the retained left vectors. This coupling is not a global
+error bound. Validate against independent observations.
+"""
+struct ProjectedTrial{A,V,N,B,M,S,F}
+    response::A
+    variances::V
+    nuisance::N
+    trial::B
+    valid::M
+    scale::S
+    command_modes::F
+    block_size::Int
+end
+ProjectedTrial(A, v, N, B; valid, scale=nothing, command_modes=nothing, block_size::Int=1) =
+    ProjectedTrial(A, v, N, B, valid, scale, command_modes, block_size)
+
+function _trial_products(A, X, width)
+    Y = similar(X, size(A, 1), size(X, 2))
+    width > 0 || throw(ArgumentError("positive block size required"))
+    width = min(width, size(X, 2))
+    isempty(X) && return Y
+    for j in 1:width:size(X, 2)
+        cols = width == 1 ? j : j:min(j + width - 1, size(X, 2))
+        mul!(view(Y, :, cols), A, view(X, :, cols))
+    end
+    all(isfinite, Y) || throw(ArgumentError("nonfinite response product"))
+    return Y
+end
+
+function _independent_columns(B, rtol)
+    0 < size(B, 2) <= size(B, 1) || throw(DimensionMismatch("trial direction count"))
+    fit = svd(B; full=false)
+    minimum(fit.S) > rtol * maximum(fit.S) || throw(ArgumentError("dependent directions"))
+    return fit.U
+end
+
+function prepare(method::ProjectedAction, input::ProjectedTrial)
+    (; response, variances, nuisance, trial, valid, scale, command_modes) = input
+    T = eltype(response)
+    T in (Float32, Float64) || throw(ArgumentError("unsupported response precision"))
+    m, n = size(response)
+    rtol = prepare(ProjectedReconstructor(; rtol=method.rtol),
+        ReconstructorSpecification(m, n, T)).rtol
+    valid isa AbstractVector{Bool} && length(valid) == m &&
+        variances isa AbstractVector{T} && length(variances) == m &&
+        trial isa AbstractMatrix{T} && size(trial, 1) == n &&
+        nuisance isa AbstractMatrix{T} && size(nuisance, 1) == m ||
+        throw(DimensionMismatch("projected trial storage"))
+    valid isa BitVector && (valid = Vector(valid))
+    device = _projected_device(valid)
+    Base.require_one_based_indexing(response, valid)
+    _projected_device(similar(response, T, (0,))) == device ||
+        throw(ArgumentError("response device mismatch"))
+    for a in (variances, nuisance, trial, command_modes)
+        isnothing(a) && continue
+        Base.require_one_based_indexing(a)
+        _projected_device(a) == device && eltype(a) === T && all(isfinite, a) ||
+            throw(ArgumentError("invalid trial arrays"))
+    end
+    all((.!valid) .| (variances .> zero(T))) || throw(ArgumentError("invalid active noise"))
+    k = size(nuisance, 2)
+    k < count(valid) || throw(ArgumentError("no retained measurements"))
+    V = _independent_columns(trial, rtol)
+    d = size(V, 2)
+    d < n && isnothing(scale) && throw(ArgumentError("restricted trial requires unsuppressed scale"))
+    whitening = ifelse.(valid, inv.(sqrt.(ifelse.(valid, variances, one(T)))), zero(T))
+    Y = _trial_products(response, V, input.block_size)
+    Y .*= whitening
+    observed = maximum(svdvals(Y))
+    σ = isnothing(scale) ? observed : T(scale)
+    isfinite(σ) && σ > 0 && σ*(1 + 32eps(T)*max(m,n)) >= observed ||
+        throw(ArgumentError("invalid unsuppressed scale"))
+    if k > 0
+        N = ifelse.(valid, nuisance, zero(T))
+        _independent_columns(N, rtol)
+        Q = _independent_columns(N .* whitening, eps(T))
+        Y .-= Q * (Q' * Y)
+    end
+    fit = svd(Y; full=false)
+    r = count(>(rtol*σ), fit.S)
+    r > 0 || throw(ArgumentError("no observable trial directions"))
+    sensors = fit.U[:, 1:r] .* whitening
+    commands = V * copy(adjoint(fit.Vt[1:r, :]))
+    back = _trial_products(adjoint(response), sensors, input.block_size)
+    coupling = norm(back - V * (V' * back)) / norm(back)
+    isfinite(coupling) || throw(ArgumentError("invalid adjoint coupling"))
+    if method.folded
+        command_modes isa AbstractMatrix{T} && size(command_modes, 1) == n ||
+            throw(DimensionMismatch("missing command modes for folding"))
+        span = _independent_columns(command_modes, rtol)
+        commands .-= span * (span' * commands)
+    end
+    commands ./= transpose(fit.S[1:r])
+    all(isfinite, commands) && all(isfinite, sensors) ||
+        throw(ArgumentError("nonfinite projected factors"))
+    diagnostics = (; trial_dimension=d, rank=r, scale=σ, coupling)
+    return ProjectedActionPlan(ProjectedMap(commands, sensors, copy(valid)), diagnostics)
 end

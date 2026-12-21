@@ -224,3 +224,134 @@ device, precision, geometry and error metric. Use consistent time units
 and account for live workspace in the byte budget. The eligible minimum
 of setup + uses × apply wins, with ties in input order. Set `requested`
 to require a specific eligible candidate. Only its builder runs.
+
+## Operator inputs for calibration
+
+A modal synthesis plan and its adjoint borrow both maps. Prepare each
+direction's workspace separately. Keep OPD samples in column-major order.
+A masked Gram action places its Boolean support between the two maps.
+
+```@example bounded
+modal = AOC.prepare(AOC.ModalBases.ModalSynthesis(), (M, [1.0 0; 0 2]))
+v = [0.5, -1.0]
+wave = AOC.process(modal, v)
+@assert dot(wave, wave) ≈ dot(v, AOC.process(modal', wave))
+P = AOC.ProbeBases
+signed = AOC.prepare(P.ProbeBlocks(P.HadamardPushPull([1.0, 2.0])))
+fit_method = R.StreamedCorrection(; rtol=1e-9, max_rank=2)
+stream = AOC.prepare(fit_method, (M, nothing, signed))
+read_pair!(out, j, sign) = mul!(out, M, AOC.process(signed, 2j - (sign == 1)))
+correction = AOC.process(stream, read_pair!)
+@assert correction * v ≈ M * v
+```
+
+The reader supplies both signed responses in pair order. Zonal and
+balanced Hadamard designs retain actuator indices and inverse row energies.
+Spatial sinusoidal designs form positive commands for a cold thin SVD.
+The nominal and optional local maps, and the probe plan, must remain fixed.
+
+For a diagonal noise model, restrict the solve to a supplied command
+trial. Supply the largest unsuppressed whitened singular value when the
+trial spans fewer than all commands. Use the same validity and noise model
+for that scale. Trial columns need to be independent. The projection removes
+whitened nuisance directions before applying the cutoff. Folding removes
+the supplied command span from the result after inversion.
+
+```@example bounded
+trial = R.ProjectedTrial(M, ones(3), zeros(3, 0), reshape([1.0, 0.0], 2, 1);
+    valid=trues(3), scale=opnorm(M))
+inverse = AOC.prepare(R.ProjectedAction(; rtol=1e-9), trial)
+@assert AOC.process(inverse, M[:, 1]) ≈ [1.0, 0.0]
+inverse.diagnostics
+```
+
+A small coupling measures only retained left vectors. Test the resulting
+commands against independent measurements. Use the dense inverse for a
+complete spectral analysis.
+
+## Optical gains in blocks
+
+Supply an even square complex mask, dimensionless real modes and complete
+reference and current frames on the same device. The reference determines
+weak modes. The cache stores real power in unshifted FFT order. Both
+impulse spectra participate in a complex contraction. A zero reference
+sensitivity produces unit gain.
+
+```@example bounded
+G = AOC.OpticalGains
+transmission = ComplexF64[cis(i*j/5) for i in 1:4, j in 1:4]
+modes = [cos(i*j/7) for i in 1:16, j in 1:3]
+frame = [1.0 + mod(i+j, 3) for i in 1:4, j in 1:4]
+sensing = AOC.prepare(G.SpectralGainSensing(; block_size=2, cached=[3]),
+    (transmission, modes, frame))
+gains = AOC.process(sensing, G.GainSensingInputs(frame))
+@assert gains.optical_gains ≈ ones(3)
+```
+
+## Weighted tomography
+
+Set `fit_action=:fused` in `VonKarmanTomography` to accumulate the weighted
+fit pupil directly. With a common grid mask and matching layer lattices,
+`fit_action=:fft` also supports translations and gaps. It requires one
+additional weighted spectrum per guide. The default `:direct` keeps the
+individual source predictions in workspace. Every option uses the same
+direct residual acceptance test.
+
+## Nonlinear physical rates and pair acquisition
+
+DirectionalLiFT accepts a workspace builder. The returned derivative is
+fixed until the next refresh. The callback must fully overwrite both rate
+and derivative, including on a retry from a different operating point.
+The following tiny explicit derivative stands in for optical propagation.
+
+```@example bounded
+function rate_builder()
+    J = zeros(2, 2)
+    function refresh!(rate, x)
+        rate .= 2 .+ x
+        J .= Diagonal(2 .* rate)
+        rate .= abs2.(rate)
+    end
+    return J, refresh!
+end
+method = AOC.PhaseRetrieval.DirectionalLiFT(rtol=1e-10, max_iterations=10,
+    step_atol=1e-10, outer_iterations=10)
+inverse = AOC.prepare(method, (rate_builder, zeros(2), [1, 2], ones(2)))
+estimate = AOC.process(inverse, [6.25, 2.25])
+@assert estimate.coefficients ≈ [0.5, -0.5]
+```
+
+Use the full LiFT method for flux matching, variance updates, count
+conversion or explicit QR. The directional method uses fixed physical
+rate variances. It backtracks by halving steps until the weighted residual
+falls and stops at the prescribed absolute step norm in metres.
+
+The acquisition callback owns the transient measurement buffers. Stream
+fields relative to the realized baseline in sample order. Exclude bad
+measurements with the valid mask. Explicitly declare weighted acquisition
+when providing variance for every pair.
+
+```@example bounded
+FC = AOC.FocalPlaneWavefrontControl
+pair_fit = AOC.prepare(FC.PairwiseProbing(), FC.ProbeSpecification(1, 2))
+stream = FC.ProbeStream(zeros(1)) do consume!
+    for u in (1.0 + 0im, 0.0 + 1im)
+        plus = fill(u, 1, 1)
+        star = 2.0 - 3im
+        consume!(FC.PairwiseProbeInputs(abs2.(star .+ plus), abs2.(star .- plus),
+            plus, -plus))
+    end
+end
+@assert only(AOC.process(pair_fit, stream).field) ≈ 2 - 3im
+```
+
+The QR summary is six real values and an integer count per sample.
+Finalization copies that summary to the host for rank, covariance and
+field diagnostics. Raw probe images need only survive the consume call.
+An acquisition that throws or delivers the wrong count leaves an existing
+product unchanged.
+
+For PartialKL, block_size above one requires a covariance callback taking
+matrix columns. For ProjectedTrial it requires matrix products on both
+the response and its adjoint. Width one retains vector actions. Tail
+blocks can be shorter than the requested width.

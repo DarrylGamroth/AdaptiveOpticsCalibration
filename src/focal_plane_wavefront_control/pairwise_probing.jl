@@ -182,6 +182,12 @@ function _validate_probe_inputs(plan::PairwiseProbePlan{T}, output, inputs) wher
     return nothing
 end
 
+@inline _probe_difference(::Type{T}, a, b) where {T} = T(a) - T(b)
+@inline _probe_difference(::Type{T}, a::Integer, b::Integer) where {T} =
+    T(big(a) - big(b))
+@inline _probe_difference(::Type{T}, a::DetectorInteger, b::DetectorInteger) where {T} =
+    T(Int128(a) - Int128(b))
+
 function _probe_row(::Type{T}, inputs, sample, pair) where {T}
     plus = Complex{T}(inputs.positive_field[sample, pair])
     minus = Complex{T}(inputs.negative_field[sample, pair])
@@ -192,8 +198,8 @@ function _probe_row(::Type{T}, inputs, sample, pair) where {T}
     # |plus|² - |minus|² = Re(conj(plus + minus) * (plus - minus)).
     # This also avoids subtracting two nearly equal probe energies.
     probe_energy_difference = real(conj(plus + minus) * difference)
-    observed_difference = T(inputs.positive_intensity[sample, pair]) -
-        T(inputs.negative_intensity[sample, pair])
+    observed_difference = _probe_difference(T, inputs.positive_intensity[sample, pair],
+        inputs.negative_intensity[sample, pair])
     a = scale * (2 * real(difference))
     b = scale * (2 * imag(difference))
     value = scale * (observed_difference - probe_energy_difference)
@@ -215,6 +221,18 @@ function _plane_rotation(a, b)
     return a / radius, b / radius, radius
 end
 
+function _probe_update(state, a, b, value)
+    r11, r12, r22, t1, t2, residual, used = state
+    cosine, sine, r11 = _plane_rotation(r11, a)
+    r12, b = cosine * r12 + sine * b, cosine * b - sine * r12
+    t1, value = cosine * t1 + sine * value, cosine * value - sine * t1
+    cosine, sine, r22 = _plane_rotation(r22, b)
+    t2, value = cosine * t2 + sine * value, cosine * value - sine * t2
+    residual = hypot(residual, value)
+    used += 1
+    return r11, r12, r22, t1, t2, residual, used
+end
+
 function _probe_fit(::Type{T}, inputs, sample, pair_count) where {T}
     r11 = r12 = r22 = t1 = t2 = residual = zero(T)
     used = 0
@@ -222,13 +240,8 @@ function _probe_fit(::Type{T}, inputs, sample, pair_count) where {T}
     for pair in 1:pair_count
         _probe_usable(inputs.valid, sample, pair) || continue
         a, b, value = _probe_row(T, inputs, sample, pair)
-        cosine, sine, r11 = _plane_rotation(r11, a)
-        r12, b = cosine * r12 + sine * b, cosine * b - sine * r12
-        t1, value = cosine * t1 + sine * value, cosine * value - sine * t1
-        cosine, sine, r22 = _plane_rotation(r22, b)
-        t2, value = cosine * t2 + sine * value, cosine * value - sine * t2
-        residual = hypot(residual, value)
-        used += 1
+        r11, r12, r22, t1, t2, residual, used = _probe_update(
+            (r11, r12, r22, t1, t2, residual, used), a, b, value)
     end
     return r11, r12, r22, t1, t2, residual, used
 end
@@ -248,14 +261,14 @@ function process!(
 ) where {T}
     _validate_probe_inputs(plan, output, inputs)
     for sample in 1:plan.specification.sample_count
-        _estimate_probe_sample!(output, plan, inputs, sample)
+        state = _probe_fit(T, inputs, sample, plan.specification.pair_count)
+        _estimate_probe_sample!(output, plan, inputs, sample, state)
     end
     return output
 end
 
-function _estimate_probe_sample!(output::PairwiseProbeProduct{T}, plan, inputs, sample) where {T}
-    r11, r12, r22, t1, t2, residual, used =
-        _probe_fit(T, inputs, sample, plan.specification.pair_count)
+function _estimate_probe_sample!(output::PairwiseProbeProduct{T}, plan, inputs, sample, state) where {T}
+    r11, r12, r22, t1, t2, residual, used = state
     largest, smallest = _triangular_singular_values(r11, r12, r22)
     isfinite(largest) && isfinite(smallest) && isfinite(residual) ||
         throw(ArgumentError("probe fit overflowed working precision"))
@@ -293,4 +306,89 @@ function _estimate_probe_sample!(output::PairwiseProbeProduct{T}, plan, inputs, 
             T(inputs.unprobed_intensity[sample]) - abs2(field)
     end
     return nothing
+end
+
+"""
+    ProbeStream(acquire!, prototype; weighted=false, unprobed_intensity=nothing)
+
+Input to a PairwiseProbing plan. acquire!(consume!) delivers exactly the
+declared number of pairs synchronously. Call consume!(pair) with one-column
+PairwiseProbeInputs on the prototype vector's device. Reuse buffers after
+return. Supply variance on every pair when weighted. Optional unprobed
+intensity and final diagnostics are on the host. Device QR transfers one
+summary per pixel at completion. A failed acquisition publishes nothing.
+"""
+struct ProbeStream{F,V<:AbstractVector,B}
+    acquire!::F
+    prototype::V
+    weighted::Bool
+    unprobed_intensity::B
+end
+ProbeStream(f, v; weighted=false, unprobed_intensity=nothing) =
+    ProbeStream(f, v, weighted, unprobed_intensity)
+
+function _stream_rotation(state, positive, negative, plus, minus, variance, valid)
+    valid || return state
+    T = typeof(first(state))
+    u, v = Complex{T}(plus), Complex{T}(minus)
+    d = u - v
+    scale = inv(sqrt(T(variance)))
+    value = _probe_difference(T, positive, negative) - real(conj(u + v) * d)
+    return _probe_update(state, scale * (2 * real(d)), scale * (2 * imag(d)), scale * value)
+end
+
+function process!(out::PairwiseProbeProduct{T}, ::Nothing, p::PairwiseProbePlan{T},
+        source::ProbeStream) where {T}
+    n, m = p.specification.sample_count, p.specification.pair_count
+    v = source.prototype
+    eltype(v) === T && axes(v) == (Base.OneTo(n),) ||
+        throw(DimensionMismatch("probe stream prototype"))
+    unprobed = source.unprobed_intensity
+    if !isnothing(unprobed)
+        _require_cpu_arrays(unprobed)
+        axes(unprobed) == (Base.OneTo(n),) && all(x -> isfinite(T(x)), unprobed) ||
+            throw(ArgumentError("invalid unprobed exposure"))
+    end
+    staged = allocate_result(p)
+    products = map(name -> getfield(out, name), fieldnames(typeof(out)))
+    all(name -> axes(getfield(out, name)) == axes(getfield(staged, name)),
+        fieldnames(typeof(out))) || throw(DimensionMismatch("probe stream output"))
+    (_any_pair_alias(products) || _any_cross_alias(products, (v,)) ||
+        (!isnothing(unprobed) && _mightalias_any(unprobed, products))) &&
+        throw(ArgumentError("probe stream overlap"))
+    initial = (ntuple(_ -> zero(T), 6)..., 0)
+    factors = fill!(similar(v, typeof(initial), n), initial)
+    count = Ref(0)
+    function consume!(pair::PairwiseProbeInputs)
+        count[] < m || throw(ArgumentError("too many probe pairs"))
+        columns = _probe_arrays(pair)
+        Base.require_one_based_indexing(columns...)
+        all(a -> size(a) == (n, 1), columns) || throw(DimensionMismatch("one probe pair required"))
+        _any_cross_alias(products, columns) && throw(ArgumentError("probe stream overlap"))
+        isnothing(pair.unprobed_intensity) && source.weighted == !isnothing(pair.variance) ||
+            throw(ArgumentError("inconsistent stream options"))
+        mask = isnothing(pair.valid) ? true : vec(pair.valid)
+        variance = source.weighted ? vec(pair.variance) : one(T)
+        if source.weighted
+            all((.!mask) .| (isfinite.(T.(variance)) .& (T.(variance) .> zero(T)))) ||
+                throw(ArgumentError("invalid probe variance"))
+        end
+        factors .= _stream_rotation.(factors, vec(pair.positive_intensity),
+            vec(pair.negative_intensity), vec(pair.positive_field),
+            vec(pair.negative_field), variance, mask)
+        count[] += 1
+        return nothing
+    end
+    source.acquire!(consume!)
+    count[] == m || throw(ArgumentError("incomplete probe stream"))
+    summary = Array(factors)
+    options = (; variance=source.weighted ? true : nothing, unprobed_intensity=unprobed)
+    for i in 1:n
+        all(isfinite, summary[i]) || throw(ArgumentError("nonfinite probe fit"))
+        _estimate_probe_sample!(staged, p, options, i, summary[i])
+    end
+    for name in fieldnames(typeof(out))
+        copyto!(getfield(out, name), getfield(staged, name))
+    end
+    return out
 end

@@ -666,3 +666,232 @@ CPU and accelerator execution must agree on order, precision and normalization.
   uses × application time among eligible candidates under a byte budget
   and error limit. Costs are supplied for one workload and device. Retain
   deterministic tie order. Selection and construction occur before use.
+
+## WP19–24 bounded calibration operators
+
+These alternatives are opt-in. Borrowed maps must be fixed while prepared.
+Workspaces are independent and replaceable. Keep existing dense references.
+
+* **WP19.** Compose mirror influence M with command modes V. The two actions
+  are M(Vc) and Vᵀ(Mᵀx), including any mask in M. Preserve flattened pupil
+  order and keep intermediate vectors in the workspace.
+* **WP20.** Reuse indexed signed exposures. For orthogonal command rows
+  with squared norms dᵢ, the inverse weight of column j is Xᵢⱼ/dᵢ.
+  Select leading row norms, breaking ties in actuator order. Preserve the
+  thin SVD route for general designs. Stream positive-minus-negative half
+  differences and apply the same nominal and local correction conventions.
+* **WP21.** Consume real analytic mode maps through their forward and
+  transpose products. AOS owns Noll indexing and physical pupil sampling.
+* **WP22.** Predict Σₛ wₛ Cₛ Pᵀu directly into the common output pupil.
+  For compatible affine grids, use zero-padded guide-to-fit displacement
+  kernels. Keep direct evaluation for unequal layer scales or rotations.
+  The PCG acceptance test always uses the original covariance.
+* **WP23.** A real mode has conjugate forward and inverse spectra under the
+  centered unitary convention. Store |F(b)|² as real weights. Retain complex
+  impulse-response products and sensitivity ratios. Bound transient mode
+  storage by an explicit block size and allow selected modes to be cached.
+* **WP24.** Apply the masked, whitened response and its adjoint in a trial
+  subspace. Reject whitened nuisance directions before inversion. Use the
+  unsuppressed scale for truncation. Report rank and subspace diagnostics.
+  A restricted inverse is approximate outside that space. Preserve the
+  exact dense preparation for full spectral diagnostics.
+
+## WP25–30 nonlinear calibration and bounded products
+
+Keep dense references and existing defaults. The optical model, physical
+sampling and random process remain in AOS. Calibration never imports AOS.
+
+* **WP25.** At coefficients a in metres, freeze rate f and its derivative J.
+  Solve min ‖√W(Jδ − (y − f))‖² + λ²‖δ‖² by directional products.
+  Refresh the model after the update. Report inner stationarity separately
+  from outer convergence. Do not infer dense rank from Krylov iterations.
+* **WP26.** A real command perturbation v produces Gv in the complex focal
+  field. Stack real and imaginary parts for directional EFC. Its transpose
+  is Re(Gᴴw). The intensity tangent is 2 Re(conj(E) Gv).
+* **WP27.** Consume one signed exposure pair at a time in acquisition
+  order. Keep per-pixel triangular factors, transformed observations and
+  residual information through finalization. Preserve probe sign, variance,
+  mask and rank conventions. Only publish complete estimates.
+* **WP28.** Accept resampled measured influence actions through the existing
+  map interface. AOS owns interpolation and command permutations. Measure
+  any residual approximation on held-out data before selecting it.
+* **WP29.** Bound simultaneous right-hand sides by a chosen block width.
+  Compare with the scalar reference including an incomplete final block.
+  Account for resident storage and scratch separately.
+* **WP30.** Screen predictor preparation and simulation stay in AOS.
+
+## WP31 representation assessment
+
+For a sample-by-command map M and command-by-mode map V, compare a
+materialized basis B = MV with M(Vx). With m samples, n modes and k
+intermediate commands the coefficient counts are mn and k(m+n).
+The latter saves coefficients exactly when k < mn/(m+n). Latency also
+depends on preparation, validation, memory traffic and synchronization.
+
+Test the structured action vec(A X Bᵀ) against its explicit Kronecker
+matrix. For empirical correction, compare the corrected action against
+the corrected dense reference. Report the uncorrected model discrepancy
+separately on held-out vectors. Rank is a property of each fixture.
+Use setup + N × median application time for N uses from common inputs.
+Report the interval of observed crossovers and the memory required for
+each option. No automatic policy, scientific tolerance or default changes.
+
+### WP31 results and selection guidance
+
+The 2026-12-21 UTC run on rtc used public AOC 6bdb5cc and AOS 64c4a515
+(both clean on codex/wp19-24 before WP31), with the benchmark changes
+in this tree. Julia 1.13.5, OpenBLAS ILP64, KernelAbstractions 0.10.9,
+CUDA.jl 6.6.0, runtime 13.5, driver 620.70.10, Linux 6.12.122+deb13-amd64,
+Ryzen 9 9950X3D, CPU 14, powersave governor and RTX 3080 10 GiB.
+One Julia and BLAS thread, one operation outstanding, scalar CUDA indexing
+disabled. The host was shared. We excluded a run with a second GPU job.
+One-second process samples can miss short overlaps and memory peaks.
+
+Use sibling public checkouts AOC and AOS, and a temporary Julia environment.
+
+```sh
+export JULIA_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1
+julia --startup-file=no --project=env -e '
+    using Pkg
+    Pkg.develop([PackageSpec(path="AOC"), PackageSpec(path="AOS")])
+    Pkg.add(["CUDA", "DelimitedFiles", "KernelAbstractions"])'
+for backend in cpu cuda
+do
+    taskset -c 14 julia --startup-file=no --project=env AOC/benchmark/representation_costs.jl "$backend"
+done
+WP31_BLOCKING=1 taskset -c 14 julia --startup-file=no --project=env AOC/benchmark/representation_costs.jl cuda
+```
+
+Times in µs include the final stream wait. The CUDA column below uses
+a blocking final wait. The TSV also includes the default cooperative wait.
+After compilation and warmup we reversed order in round two of three.
+Setup has one timed call per round. Application has 11. We report pooled
+medians, with raw samples in execution order for dispersion and maxima.
+Host bytes measure a separate warmed call excluding the final wait.
+Setup rows use zero placeholders for error and array sizes. Payloads
+exclude shared inputs, products, library pools and allocator overhead.
+These closed-loop timings cannot establish fixed-rate deadlines.
+
+See [raw measurements](benchmark/wp31.tsv). CPU and CUDA runs reached
+sampled host VmHWM of 1,120,304 and 2,345,268 KiB respectively, including
+runtime and compilation. CUDA process memory reached 1,712 MiB.
+Float32 forward and transpose relative errors stayed below 8 × 10⁻⁷
+against CPU Float64 equations for the same rounded inputs. The 2 × 10⁻⁵
+guard allows different reduction orders. Synthetic dimensions stress
+memory traffic and do not prescribe the rank of a particular instrument.
+
+| Modal m × n | k | Dense / factors MiB | CPU dense / factored | CUDA dense / factored |
+|---|---:|---:|---:|---:|
+| 512 × 256 | 32 | 0.5 / 0.094 | 3.16 / 0.85 | 13.29 / 73.56 |
+| 512 × 256 | 192 | 0.5 / 0.56 | 3.10 / 3.80 | 10.53 / 54.40 |
+| 4096 × 2048 | 64 | 32 / 1.5 | 392.85 / 13.71 | 57.70 / 57.90 |
+| 4096 × 2048 | 512 | 32 / 12 | 427.82 / 111.46 | 59.52 / 84.86 |
+| 4096 × 2048 | 1536 | 32 / 36 | 526.86 / 518.18 | 57.01 / 105.92 |
+| 8192 × 4096 | 128 | 128 / 6 | 2856.47 / 49.37 | 201.48 / 68.90 |
+| 8192 × 4096 | 1024 | 128 / 48 | 3034.17 / 693.75 | 200.51 / 127.42 |
+
+Dense uses raw mul! on the precomputed basis. ModalSynthesis includes
+finite checks and staging, with 4(m+k) bytes of scratch. Both start
+from resident M and V. Dense storage assumes those can be released after
+multiplication. The sizes add during construction. On CPU the 1536 case
+has overlapping round medians (384–597 vs 428–561 µs). Prefer dense there
+only when saving resident memory warrants construction. CUDA at k = 512
+cost 505.61 µs to materialize versus 2.33 to prepare factors. With that
+wait policy, dense recovers the difference after about 20 calls. At
+8192 × 4096 both tested factorizations won even after setup. For the
+128-command dense case the default CUDA wait measured 7999.64 µs
+versus 201.48 blocking. This is host-observed service time. Do not use
+it to infer device bandwidth or a universal crossover.
+
+| Grid side | CPU dense / structured | CUDA dense / structured | CPU folded / hybrid | CUDA folded / hybrid |
+|---|---:|---:|---:|---:|
+| 16 | 1.58 / 0.15 | 10.37 / 21.18 | 1.58 / 0.36 | 10.15 / 46.67 |
+| 32 | 27.52 / 0.71 | 14.24 / 19.09 | 27.39 / 1.47 | 14.24 / 44.85 |
+| 48 | 180.97 / 2.10 | 39.77 / 20.25 | 187.34 / 3.50 | 40.04 / 46.11 |
+| 64 | 934.08 / 3.62 | 103.81 / 21.12 | 1051.78 / 6.78 | 103.91 / 51.80 |
+
+The left pair uses the base model. The right pair includes a rank-eight
+residual on eight known command coordinates, learned from unit probes.
+On held-out inputs the uncorrected discrepancy was 3.19–14.91%, the
+corrected error below 2.1 × 10⁻⁷. Single random probe gain ‖Ry‖/‖y‖
+was 0.975–1.070. This does not bound worst-case noise or establish a rank
+for measured data. Check held-out error before choosing storage.
+
+At side 64 hybrid coefficients require 288 KiB versus 64 MiB folded.
+ResidualAction uses 32,800 bytes of scratch including the transient
+grid product. The base multiply still allocates (16,568 host bytes on
+CPU). CUDA fitting cost 424 µs. Folding shares the fit and adds 20.18 ms
+for host Kronecker construction, upload and device correction. Even at
+side 48 the 2.30 ms folding cost needs roughly 380 calls to recover.
+The grid crossover on CUDA lies between sides 32 and 48, the corrected
+one between 48 and 64. CPU favored structured and hybrid throughout.
+Prioritize a reusable grid intermediate if repeated allocations matter.
+Retain explicit selection and benchmark the actual deployment wait policy.
+
+## Numerical contracts after the WP31 review
+
+Pairwise probing computes the signed detector count difference before
+rounding to field precision. For machine integers through 64 bits the
+difference fits in Int128 even for mixed signedness. Both streamed and
+batch fits subtract the probe energy difference after this conversion.
+Central differences promote the responses and span together. If finite
+opposite signs overflow on subtraction, halve both responses and the span
+before dividing. The exact integer difference path remains separate.
+
+A weighted fit borrows supplied matrices. A diagonal matrix retains its
+diagonal vector, including when used as an adjoint. That vector must be
+disjoint from output and scratch. When the initial normal residual falls
+below the smallest normal value, CGLS retries with D, b and the damping
+coefficient divided by s = min(1, maxᵢ |bᵢ|) for nonzero data. This leaves
+the minimizer unchanged and scales both normal residuals by 1/s².
+The zero-data case and a vanishing rescaled gradient require no iterations.
+Unrepresentable penalties or nonfinite gradients fail before publication.
+Input or operator products already rounded to zero cannot be reconstructed.
+
+For the weighted, rate-normalized LiFT Jacobian J and residual r, fixed
+and adaptive damping both request a load λ on each iteration. CPU Auto
+and QR retain the existing condition check. After J = QR, rotate the
+rows of √λ I into R and the corresponding zeros into Qᵀr, then solve the
+triangular system. This implements min ‖Jδ − r‖² + λ‖δ‖² with existing
+scratch. The undamped path is unchanged. The normal-equation path and
+fallback use the same effective load policy. Diagnostics record the load
+actually applied. A previously ignored damping request can therefore
+change a fitted trajectory.
+
+### WP32–33 reusable structured actions
+
+A separable response can carry real output weights. The adjoint applies
+these weights before the two contractions. The caller owns a rectangular
+intermediate for each prepared direction and a weighted input buffer only
+for the weighted adjoint. ResidualAction and WeightedFit reuse these buffers
+through allocate_workspace. Calibration owns no physical mirror state.
+Direct mul! remains available for occasional calls. See issue #8.
+
+On rtc, run the following separately for each backend with this checkout
+and CUDA.jl in the environment.
+
+```sh
+for b in cpu cuda; do
+    OPENBLAS_NUM_THREADS=1 taskset -c 14 julia --startup-file=no -t1 --project=env benchmark/grid_workspace.jl "$b" "benchmark/wp33-$b.csv"
+done
+```
+
+Starting at clean main 247ab52 in the rtc-main checkout, we tested Julia
+1.13.5, OpenBLAS ILP64, Ryzen 9 9950X3D and RTX 3080 with CUDA.jl 6.6.0,
+runtime 13.5 and scalar indexing disabled. The housekeeping CPU was shared
+with ordinary host activity. The CPU test suite ran on a separate core.
+The [CPU](benchmark/wp33-cpu.csv) and [CUDA](benchmark/wp33-cuda.csv)
+tables cover sides 16, 32, 48 and 64, both directions and both precisions.
+They give one warmed setup (plan, result and scratch given factors),
+retained scratch and 101 synchronized calls per case. Hybrid rows add a
+known rank-eight correction. Relative errors against a Float64 calculation
+were below 2.1 × 10⁻⁷. See the rectangular Kronecker and weighted solve
+regressions in test/operator_calibration.jl for independent references.
+
+The grid-sized temporary moved to reusable storage. Both CPU paths allocated
+144 host bytes per call at every size, down from 16,568 bytes for the
+WP31 side-64 Float32 grid. CUDA grid and hybrid calls respectively allocated
+2,384 and 5,088 host bytes and requested 16–32 and 36–68 device bytes
+according to CUDA.@allocated. Neither scales with grid size. These counts
+exclude pool reservation and vendor-internal storage. There is no blanket
+zero-allocation claim. WP32 measures complete physical fits separately.

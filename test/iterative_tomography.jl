@@ -80,6 +80,32 @@ function exercise(device=Array, backend=nothing)
             490.12294407964015, 420.3895296319142, 422.1696854795735, 401.53354172100666,
             498.28120397985157, 327.66067587799796] rtol=tol
         slopes = T[0.2, 0.3, -0.1]
+        shifted = coords .+ Complex{T}(0.2, -0.3)
+        fc = VonKarmanCrossCovarianceSpecification(coords, shifted, T(0.3), T(15), layers)
+        reference = prepare(VonKarmanTomography(; opts...), gridspec(fc))
+        @test process(reference, slopes).estimate ≈
+            T[0.18035105052818, 0.06986524339612, 0.08525956793068, -0.12376933429562] rtol=10tol
+        for fit_action in (:fft, :fused)
+            method = VonKarmanTomography(; opts..., grid_mask=mask, fit_action)
+            bounded = prepare(method, target(gridspec(fc)))
+            w = C.allocate_workspace(bounded)
+            @test isempty(w.cross)
+            result = C.allocate_result(bounded)
+            for input in (slopes, reverse(slopes), zeros(T, 3))
+                @test process!(result, w, bounded, device(input)) === result
+                @test result.relative_residual <= opts.rtol
+                @test Array(result.estimate) ≈ process(reference, input).estimate rtol=10tol
+            end
+            @test_throws ArgumentError process!(result, merge(w, (; candidate=result.estimate)),
+                bounded, device(slopes))
+            @test process!(result, bounded, device(slopes)) === result
+        end
+        shifted[2,1,1] += 1
+        incompatible = VonKarmanCrossCovarianceSpecification(coords, shifted, T(0.3), T(15), layers)
+        @test_throws ArgumentError prepare(VonKarmanTomography(; opts..., grid_mask=mask,
+            fit_action=:fft), target(gridspec(incompatible)))
+        @test_throws ArgumentError VonKarmanTomography(; opts..., fit_action=:fft)
+        @test_throws ArgumentError VonKarmanTomography(; opts..., fit_action=:invalid)
         sol = C.allocate_result(grid)
         process!(sol, wgrid, grid, device(slopes))
         @test sol.relative_residual <= opts.rtol

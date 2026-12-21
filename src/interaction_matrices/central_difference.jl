@@ -32,7 +32,14 @@ allocate_result(plan::CentralDifferencePlan{T}) where {T} = Vector{T}(undef, pla
 allocate_workspace(::CentralDifferencePlan) = nothing
 
 # Preserve small differences even at a large common integer bias.
-_scaled_difference(x, y, span) = (x - y) / span
+function _scaled_difference(x, y, span)
+    a, b, d = promote(x, y, span)
+    delta = a - b
+    if isinf(delta) && isfinite(a) && isfinite(b)
+        return (a / 2 - b / 2) / (d / 2)
+    end
+    return delta / d
+end
 _scaled_difference(x::Integer, y::Integer, span) = (big(x) - big(y)) / span
 const DetectorInteger = Union{Bool, Int8, UInt8, Int16, UInt16, Int32, UInt32, Int64, UInt64}
 function _scaled_difference(x::DetectorInteger, y::DetectorInteger, span)

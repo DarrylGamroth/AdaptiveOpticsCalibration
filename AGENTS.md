@@ -191,3 +191,63 @@ separately justified algorithm-specific owner.
 - Require focused CPU and real CUDA tests with scalar indexing disabled,
   independent numerical references, synchronized timings and disclosure
   of setup, workspace, backend transfers and applicability limits.
+
+## WP19–24 validation
+
+- Verify both directions of factored modal synthesis and analytic maps.
+  Preserve pupil masking, normalization, mode order, units and work ownership.
+- Compare generated signed probes with explicit commands. Check unequal
+  amplitudes, repeated singular values, truncation and failed acquisition.
+- Validate fused and FFT fit prediction against the direct action. Reject
+  incompatible grids. Keep the direct PCG residual and restart.
+- Compare real spectral products and bounded mode batches with the full
+  complex reference, including sensitivity floors, weak modes and flux.
+- Test projected fits on independent vectors, rank loss, masks and nuisance
+  rejection. Label restrictions of the trial space and retain exact TSVD.
+- Exercise both precisions on CPU and real CUDA with scalar indexing off.
+  Include setup, retained bytes, peak or scoped memory, scratch, transfers,
+  numerical error and synchronized reuse in the paired benchmarks.
+
+## WP25–30 validation
+
+- Keep nonlinear LiFT and directional field fitting opt-in. Freeze each
+  linearization for its inner solve. Compare accepted coefficients, objective,
+  failures and normal residual with independent small problems.
+- Check real adjoints at nonzero fields and intensity derivatives at a null.
+  Verify complex stacking, wavelength order, signs and weights.
+- Compare streamed probe fits with complete data, including deficient rank,
+  interrupted acquisition and changed inputs. Keep persistent QR state
+  separate from replaceable scratch.
+- Verify measured and blocked maps against independent columns and dot
+  products. Check tails, width one, reused storage and rejected overlap.
+- AOS owns the stochastic screen. Exercise paired CPU and CUDA fixtures on
+  rtc with scalar indexing off. Record revisions, dimensions, precision,
+  errors, preparation, synchronized reuse and memory scope.
+
+## WP31 representation assessment
+
+- Compare the same physical map and precision. Check a held-out input and
+  its adjoint against an independent CPU equation before reporting timing.
+  Keep model error distinct from roundoff and include all borrowed factors.
+- Run one benchmark process at a time on rtc. Record versions, resource
+  contention, setup, workspace, synchronized reuse, allocations and spread.
+  Disable scalar CUDA indexing. Vary size, rank and reuse before recommending
+  a strategy. Report inconclusive comparisons and retain explicit selection.
+
+## Review regression checks
+
+- Keep batch and streamed pairwise fits invariant under a common integer
+  offset. Check both signs at signed and unsigned limits on CPU and CUDA.
+- Reject fit destinations and scratch overlapping the backing storage of
+  diagonal factors. Follow rejection with a valid solve.
+- Check the first damped LiFT step against the augmented system. Exercise
+  adaptive updates and report the actual load in normalized coordinates.
+- Include scaled and orthogonal least-squares inputs and finite extreme
+  central differences. Use independent wider arithmetic for the reference.
+
+## WP32–33 structured products
+
+- Check rectangular forward and adjoint grids, row weights, local corrections
+  and residual rank against explicit matrices. Reject aliases before writes.
+- Separate reusable workspace from borrowed factors. Check independent solves,
+  allocation scaling and synchronized CPU and CUDA products at WP31 sizes.

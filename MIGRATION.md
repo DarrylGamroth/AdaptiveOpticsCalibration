@@ -294,3 +294,142 @@ of `test/cuda/runtests.jl` passed 960 checks on a GeForce RTX 3080 with
 CUDA.jl 6.6.0, KernelAbstractions 0.10.9 and scalar indexing disabled.
 The AOS `docs/backend-validation-guide.md` records the paired commands
 and the synchronized measurements from `benchmarks/operator_fits.jl`.
+
+## WP19–24 operator cross-checks
+
+The paired development worktrees started at public AOC
+`f33a6d8bf487a82a80ad821cd1e25b9fe668be4d` and AOS
+`7df3563a558b86adfdd5f28f446f4623b8a726fe` on `codex/wp19-24`.
+Both were clean before the documentation changes. The separate archived
+checkout and its unpublished separable reconstructor were excluded.
+
+The independent CPU check used SPECULA
+`d36e8d20eb541b5d32341baba696fb295116b399` with `specula.init(-1, 0)`
+and NumPy Float64. The following input mappings reproduce the checks.
+
+* **WP19.** In `test/operator_calibration.jl`, use the three-by-two A
+  and two-by-two B as the combined response AB. Applying
+  `Intmat.pseudo_invert` to observations AB times (1, −2) recovered
+  (1, −2). The separate Julia adjoint and mask tests check the composition.
+  AOS compares the physical LiFT columns and field derivatives against
+  sampled propagation.
+* **WP20.** Multiply the two-by-three F from the same fixture by X =
+  diag(1, 2, 3) and then by `Intmat.pseudo_invert(X, n_modes_to_drop=1)`.
+  The rows are (0, 2, 3) and (0, 0, 2). The signed Hadamard test targets
+  the same retained actuator span. Equal-energy ordering is a local rule.
+* **WP21.** SPECULA `ZernikeGenerator._rnm_jacobi` with (n, |m|) = (4, 2)
+  at radii (0, ¼, ½, ¾, 1) returned (0, −0.171875, −0.5, −0.421875, 1).
+  AOS compares these radial values before angular and pupil normalization.
+  It checks azimuth, mask, scaling and centering against the sampled optic
+  because the two libraries assign single indices differently.
+* **WP22.** Use the WP14 masked guide coordinates, displace both fit
+  grids by (0.2, −0.3) m and weight them by (0.6, 0.4).
+  Evaluate all guide and cross separations with
+  `InfinitePhaseScreen.phase_covariance` at r₀ = 0.3 m and L₀ = 15 m.
+  For `Pgrid` in `test/iterative_tomography.jl`, noise diag(3, 4, 2)
+  and slopes (0.2, 0.3, −0.1), the dense prediction is
+  (0.18035105052818, 0.06986524339612, 0.08525956793068, −0.12376933429562).
+  Julia compares both fit actions, the exact residual and invalid grids.
+* **WP23.** No matching SPECULA complete-frame gain estimator was used.
+  The existing centered forward and inverse FFT implementation supplies
+  independent complex sensitivities. The tests permute the spectral cache
+  by half the grid on both axes to compare its unshifted real weights.
+  They also check flux, unity on weak modes and changed frames.
+* **WP24.** Use the first five valid rows of [D N] and x from
+  `test/projected_action.jl`. `Lift.computeReconstructor` with variances
+  (1, 4, 2, 3, 7) and `Intmat.pseudo_invert` on the whitened joint design
+  both yield command entries (187/41, 62/41). The trial restriction,
+  coupling diagnostic and command folding are checked by direct equations.
+
+These comparisons cover numerical references. The actual CUDA tests check
+backend execution with scalar indexing disabled. See the paired AOS
+`docs/backend-validation-guide.md` for the host, commands and timings.
+
+On `rtc`, Julia 1.13.5 on Linux x86-64 passed 5,973 checks in the full
+`Pkg.test()` run, including Aqua and KernelAbstractions CPU. Documenter
+built all public pages and executed the bounded-storage examples. The
+`operators`, `tomography` and `gain` selectors in `test/cuda/runtests.jl`
+passed 1,353 checks on the NVIDIA GeForce RTX 3080 with CUDA.jl 6.6.0,
+KernelAbstractions 0.10.9, CUDA runtime 13.5.0 and driver 620.70.10.
+The paired development environment loaded the public source trees by path.
+These results do not qualify AMDGPU or an installed registry release.
+
+## WP25–30 numerical checks
+
+Both clean development checkouts in `wp-calibration` used `codex/wp19-24`.
+The starting revisions were public AOC `19b0687fe858df1e879237d08562c3d225a95d25`
+and AOS `4e5d0e94e53e1b3e5c9a21792ac1a5a8f1f07513`. The separate private
+checkout with existing separable reconstruction edits was excluded.
+
+The independent CPU reference used SPECULA
+`d36e8d20eb541b5d32341baba696fb295116b399`, `specula.init(-1, 0)`,
+NumPy Float64, astro-seeing 1.2.1 and symao 1.0.2.
+
+* **WP25.** Use D and the squared rate model in
+  `test/nonlinear_calibration.jl`. At x form a = 2 + Dx and append 0.01 I
+  below 2 diag(a) D. Pass this augmented matrix and diagonal variances
+  (1, 2, 3, 4, 1, 1) to `Lift.computeReconstructor`. Multiply the inverse
+  by the rate residual with two appended zeros. Starting from zero and
+  stopping at a step norm of 10⁻¹⁰, the fifth solve met tolerance and
+  returned (0.6, −0.35). This checks the damped steps. The line search,
+  publication on convergence and rejection of invalid inputs are local
+  contracts. AOS also checks physical derivatives and recovery.
+* **WP26.** Use AOS complex columns with the real and imaginary rows
+  stacked separately. The paired tests compare the two-channel optical
+  response and adjoint against these columns and reconstruct the opposite
+  command with DirectionalEFC. They cover a perfect null and complex
+  Lyot masks. The existing HCIPy fixture checks the optical conventions.
+  We did not identify an equivalent SPECULA reverse train.
+* **WP27.** For positive fields u = (1, i, 1+i) and v = −u/2, whiten
+  the two real columns 2 Re(u−v), 2 Im(u−v) by dividing rows by
+  √(1, 3, 4). Apply `Intmat.pseudo_invert` to the corresponding whitened,
+  probe-energy-corrected differences. The recovered quadratures were
+  (1, 2). Rank loss and invalid masked samples use the batch QR reference.
+* **WP28.** AOS compares both actions with separately sampled bilinear
+  columns at signed scale −2, command order (2, 4, 1, 3), and reversed
+  source rows. A held-out vector checks the measured mirror plus a
+  one-actuator residual. This registration has no direct SPECULA mapping.
+* **WP29.** `Intmat.pseudo_invert` on diag(6, 3, 1) applied to (6, 6, 3)
+  gave (1, 2, 3). Compare widths 1, 2 and 3. The partial KL variances
+  follow from the pupil metric and three supported samples. AOS checks
+  the batched FFT against scalar KL subspaces.
+* **WP30.** `InfinitePhaseScreen.phase_covariance` at r₀ = 0.2 m,
+  L₀ = 25 m and separations (0, 1, 2) m returned
+  (269.73228097448305, 244.70621143646503, 209.4265628559268) rad².
+  AOS checks the conditional factors and both signs of both shifts with
+  identical random draws. The random streams are local to AOS.
+
+The AOS backend validation guide records the paired CPU and CUDA commands,
+measurements and hardware scope. No SPECULA GPU execution is implied.
+
+On `rtc`, Julia 1.13.5 passed the full CPU Pkg.test() suite with 6,054
+checks in the printed summaries and built the Documenter manual including
+the new examples. The dedicated nonlinear calibration fixture passed
+76 checks on each of CPU and RTX 3080 with CUDA.jl 6.6.0 and scalar
+indexing disabled. Earlier CUDA operators and lift selectors passed
+693 and 105 checks respectively. Counts overlap.
+
+A regression test for a width-one KL callback failed against the first
+blocked implementation. It received a reshaped matrix view. The final
+scalar path reuses concrete vectors and passes the same check on both
+backends. AOC accepts true matrix callbacks only on explicit wider blocks.
+
+## WP31 review regressions
+
+The CPU cross-check used SPECULA
+`d36e8d20eb541b5d32341baba696fb295116b399`, `specula.init(-1, 0)`
+and NumPy 2.4.4 Float64. For the single-sample LiFT test, pass
+H = [1/(1+x), √λ]ᵀ and unit variances to `Lift.computeReconstructor`.
+Apply the result to [(1−x)/(1+x), 0]ᵀ. Starting at x = 0 with λ = 9
+gave 0.1. The second step with λ = 4.5 gave 0.23964313421256792.
+The second normalization divisor is 1.1. For the two-column
+`model_and_observation` fixture in test/phase_retrieval.jl, divide the
+Jacobian and rate residual at zero by the sum of predicted rates and
+append 0.5 I and two zeros. The updated coefficients were approximately
+(0.08409379, −0.06054038).
+
+Applying `Intmat.pseudo_invert` to 4 I and then (1, 1) gave recovered
+quadratures (0.25, 0.25). For [a] with datum a the result was 1 at
+a = 1, 10⁻²⁴ and 10⁻¹⁸⁰. SPECULA checks these floating equations.
+Integer subtraction, finite extremes, storage rejection, solver
+diagnostics and device execution use the local regression fixtures.

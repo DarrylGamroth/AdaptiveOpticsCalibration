@@ -76,3 +76,10 @@ function process!(out::AbstractVector{T}, workspace::NamedTuple, plan::Compositi
     all(isfinite, staged) || throw(ArgumentError("nonfinite operator output"))
     return copyto!(out, staged)
 end
+
+Base.size(p::CompositionPlan) = (size(p.outer, 1), size(p.inner, 2))
+Base.size(p::CompositionPlan, i::Int) = size(p)[i]
+Base.eltype(::CompositionPlan{T}) where {T} = T
+Base.dataids(p::CompositionPlan) = (Base.dataids(p.outer)..., Base.dataids(p.inner)...,
+    (isnothing(p.support) ? () : Base.dataids(p.support))...)
+Base.adjoint(p::CompositionPlan) = _composition(adjoint(p.inner), adjoint(p.outer), p.support)

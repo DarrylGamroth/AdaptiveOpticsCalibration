@@ -7,6 +7,7 @@ places an OPD product in an optical plant.
 """
 module ModalBases
 
+import LinearAlgebra
 using LinearAlgebra: Diagonal, Symmetric, eigen, eigen!, mul!, norm, nullspace
 
 import ..AdaptiveOpticsCalibration:

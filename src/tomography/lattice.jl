@@ -61,11 +61,11 @@ function _fft_covariance!(y, grid, w, x)
     view(vec(input), grid.indices) .= x
     w.forward * input
     fill!(output, zero(eltype(output)))
-    for src in axes(input, 3), dst in axes(output, 3)
+    for src in axes(input, 3), dst in axes(grid.kernel, 3)
         @views output[:, :, dst] .+= grid.kernel[:, :, dst, src] .* input[:, :, src]
     end
     w.inverse * output
-    y .= real.(view(vec(output), grid.indices))
+    y .= real.(view(vec(output), view(grid.indices, 1:length(y))))
     return y
 end
 
@@ -102,4 +102,36 @@ function _block_inverse(g, P, variance, width)
         end
     end
     return sparse(I, J, V, m, m)
+end
+
+function _fit_spectrum(g, mask, weights)
+    points = findall(mask)
+    fit = g.fit_coordinates
+    size(fit, 1) == length(points) || throw(DimensionMismatch("fit mask"))
+    T = eltype(weights)
+    nr, nc = size(mask)
+    guides = size(g.guide_coordinates, 2)
+    kernel = zeros(Complex{T}, 2nr, 2nc, 1, guides)
+    for l in axes(fit, 3)
+        u, v = _lattice(g, points, l)
+        tol = 128eps(T) * maximum(abs, view(fit, :, :, l))
+        for s in eachindex(weights)
+            for (k, point) in enumerate(points)
+                d = point - points[1]
+                abs(fit[k,s,l] - (fit[1,s,l] + u*d[1] + v*d[2])) <= tol ||
+                    throw(ArgumentError("fit and guide layer lattices differ"))
+            end
+            for src in 1:guides, j in (1-nc):(nc-1), i in (1-nr):(nr-1)
+                a = fit[1,s,l] + u*i + v*j
+                b = g.guide_coordinates[1,src,l]
+                kernel[mod(i,2nr)+1,mod(j,2nc)+1,1,src] += weights[s] *
+                    _von_karman_layer_covariance(a, b, g.covariance_constant,
+                        g.zero_separation_covariance, g.inverse_outer_scale_m, g.fractional_cn2[l])
+            end
+        end
+    end
+    FFTW.fft!(kernel, (1,2))
+    all(isfinite, kernel) || throw(ArgumentError("nonfinite fit spectrum"))
+    indices = [p[1] + (p[2]-1)*2nr + (j-1)*4nr*nc for j in 1:guides for p in points]
+    return (; kernel, indices)
 end

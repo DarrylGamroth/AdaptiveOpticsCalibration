@@ -84,6 +84,18 @@ function exercise(device)
         PR, FP = C.PhaseRetrieval, C.FocalPlaneWavefrontControl
         prediction, variance = device(fill(T(5), 5)), device(T[1,2,4,3,1])
         method = PR.DirectionalLiFTStep(; rtol=tol, max_iterations=16)
+        V = device(reshape(T[1, 2], 2, 1))
+        H = device(Matrix{T}(I, 2, 2))
+        grid() = R.SeparableMap(V, H)
+        data = device(T[1, 2, 3, 4])
+        optical = C.prepare(method, (grid, zero(data), device(ones(T, 4)), 2))
+        work = C.allocate_workspace(optical)
+        out = C.allocate_result(optical)
+        bad = merge(work, (; solve=merge(work.solve, (; forward=(data,)))))
+        @test_throws ArgumentError C.process!(out, bad, optical, data)
+        @test Array(data) == T[1, 2, 3, 4]
+        C.process!(out, work, optical, data)
+        @test Array(out.commands) ≈ T[1, 2.2] rtol=tol
         optical = C.prepare(method, (() -> A, prediction, variance, 3))
         w = C.allocate_workspace(optical)
         result = C.allocate_result(optical)

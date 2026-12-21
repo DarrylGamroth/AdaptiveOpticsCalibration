@@ -11,12 +11,21 @@ using KernelAbstractions: @groupsize, @localmem, @synchronize, @uniform
     total = zero(eltype(y))
     @inbounds for j in lane:width:length(x)
         value = zero(eltype(y))
-        for l in 1:length(weights)
-            a, b = Tomography._coordinate_pair(guide, fit, i, j, l, kind)
-            value += isnothing(table) ?
-                _von_karman_device_layer(a, b, weights[l], constant,
-                    zero_covariance, inverse_scale, coefficients) :
-                Tomography._interpolate_layer(table, a, b, weights[l])
+        if kind isa AbstractVector
+            for s in 1:length(kind), l in 1:length(weights)
+                row = (i-1)*length(kind) + s
+                a, b = Tomography._coordinate_pair(guide, fit, row, j, l, Val(:cross))
+                value += kind[s] * _von_karman_device_layer(a, b, weights[l], constant,
+                    zero_covariance, inverse_scale, coefficients)
+            end
+        else
+            for l in 1:length(weights)
+                a, b = Tomography._coordinate_pair(guide, fit, i, j, l, kind)
+                value += isnothing(table) ?
+                    _von_karman_device_layer(a, b, weights[l], constant,
+                        zero_covariance, inverse_scale, coefficients) :
+                    Tomography._interpolate_layer(table, a, b, weights[l])
+            end
         end
         total += value * x[j]
     end
@@ -73,7 +82,9 @@ function AOC.prepare(method::Tomography.VonKarmanTomography,
     plan = Tomography.IterativeTomographyPlan(action.geometry, projection,
         copy_to_backend(backend, host.variance), copy_to_backend(backend, host.inverse_diagonal),
         copy_to_backend(backend, host.fit_weights), copy_to_backend(backend, host.table),
-        spectrum, isnothing(host.block_inverse) ? nothing :
+        spectrum, host.fit_action isa NamedTuple ?
+            map(a -> copy_to_backend(backend, a), host.fit_action) : host.fit_action,
+        isnothing(host.block_inverse) ? nothing :
             Tomography._place_projection(backend, host.block_inverse),
         host.output_scale,
         host.rtol, host.max_iterations)
@@ -84,3 +95,6 @@ end
 Tomography._place_projection(backend::KernelAbstractions.Backend, P::Matrix) =
     copy_to_backend(backend, P)
 Tomography._place_projection(::KernelAbstractions.CPU, P::Tomography.SparseMatrixCSC) = P
+
+Tomography._weighted_cross!(y, g::VonKarmanKernelPlan, x, weights) =
+    Tomography._covariance_mul!(y, g, x, weights)

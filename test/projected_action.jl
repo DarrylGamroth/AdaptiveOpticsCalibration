@@ -19,6 +19,38 @@ function exercise(device)
         rtol = T(1e-4)
         tol = 200eps(T)
         spec = ReconstructorSpecification(size(D)..., T)
+        variances = diag(noise)
+        method_trial = ProjectedAction(; rtol)
+        full = device(Matrix{T}(I, 2, 2))
+        trial(V; kwargs...) = ProjectedTrial(device(D), device(variances), device(N), V;
+            valid=device(valid), kwargs...)
+        for folded in (true, false)
+            method = ProjectedAction(; rtol, folded)
+            ref = prepare(method, ProjectedReconstructorInputs(D, Diagonal(variances), N;
+                valid, command_modes=B))
+            fitted = prepare(method, trial(full; command_modes=device(B)))
+            @test fitted.diagnostics.rank == 2
+            if !folded
+                @test Array(process(fitted, device(x))) ≈ T[187/41,62/41] atol=5tol
+            end
+            @test fitted.diagnostics.coupling <= tol
+            @test Array(process(fitted, device(x))) ≈ process(ref, x) atol=5tol
+            @test norm(Array(process(fitted, device(N[:,1])))) <= 5tol
+        end
+        lost = copy(D)
+        lost[:, 2] .= N[:, 1]
+        projected = prepare(method_trial, ProjectedTrial(device(lost), device(variances),
+            device(N), full; valid=device(valid)))
+        @test effective_rank(projected) == 1
+        @test_throws ArgumentError prepare(method_trial, trial(device(B)))
+        @test_throws ArgumentError prepare(method_trial, trial(device(hcat(B, B))))
+        @test_throws ArgumentError prepare(method_trial, trial(device(B); scale=0))
+        restricted = prepare(method_trial, trial(device(B); scale=opnorm(D[valid,:] ./ sqrt.(variances[valid]))))
+        @test effective_rank(restricted) == 1
+        @test restricted.diagnostics.coupling > tol
+        held = D*B[:,1] + 2N[:,2]
+        held[end] = T(NaN)
+        @test Array(process(restricted, device(held))) ≈ B[:,1] atol=5tol
         dense = prepare(ProjectedReconstructor(; rtol), spec)
         # Independently solve for nuisance and command coefficients together.
         L = cholesky(Symmetric(noise[valid, valid])).L

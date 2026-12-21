@@ -12,6 +12,7 @@ import LinearAlgebra: mul!
 using LinearAlgebra: Adjoint, I, Diagonal, PosDefException, Symmetric, cholesky, dot, lmul!, norm, qr, svd, svdvals
 using LinearAlgebra: UpperTriangular, eigen!, issuccess, issymmetric, normalize!, opnorm, qr!, rank
 import ..InteractionMatrices
+import ..ProbeBases
 
 import ..AdaptiveOpticsCalibration:
     AbstractCalibrationMethod,
@@ -52,7 +53,7 @@ export EmpiricalCorrection, SeparableMap
 
 export ModalReconstructor, ModalReconstructorInputs, ModalReconstructorProduct
 export MeasurementNulling
-export ProjectedAction, ProjectedReconstructor, ProjectedReconstructorInputs, ProjectedReconstructorProduct
+export ProjectedTrial, ProjectedAction, ProjectedReconstructor, ProjectedReconstructorInputs, ProjectedReconstructorProduct
 
 export ReconstructorSpecification
 export MAPReconstructor, MAPReconstructorInputs

@@ -6,6 +6,42 @@ package under the [MIT license](../LICENSE) and is the source for the active
 Julia registry entries. The separate private development repository retains
 the earlier integration history and historical release trees.
 
+## v0.18.8
+
+This release includes the [WP31 representation benchmarks](../DESIGN.md#wp31-representation-assessment)
+at `4c482c6` and the [five calibration fixes](../REVIEW.md#follow-up-to-4c482c6)
+at `fc4fdc2`. It preserves signed probe differences at high detector offsets,
+protects borrowed diagonal weights, rescales tiny least-squares systems
+and avoids overflow in finite central differences. CPU LiFT now honors
+requested damping on successful QR steps, which can change fitted results.
+
+See [MIGRATION.md](../MIGRATION.md#wp31-review-regressions) for the
+independent numerical checks. Julia 1.13 or newer in the 1.x series is required.
+
+## v0.18.7
+
+This release packages the calibration work from WP25–WP30 at `f8512f1ca9e6`.
+The [bounded calibration methods](src/bounded.md) add nonlinear directional
+LiFT for physical rates with fixed variance, streamed pairwise probe fitting
+and configurable block widths for partial KL and projected reconstruction.
+The dense methods and width-one vector callbacks remain available.
+
+See [MIGRATION.md](../MIGRATION.md#wp2530-numerical-checks) for the CPU and
+CUDA checks, SPECULA comparisons and limitations. Julia 1.13 or newer in
+the 1.x series is required.
+
+## v0.18.6
+
+This release packages WP19–WP24 at `c9ba99391ef5`. The
+[bounded calibration methods](src/bounded.md) add adjoint modal synthesis,
+indexed probe fitting, fused and FFT fit prediction, real spectral gain
+caches and projected reconstruction in a supplied command trial space.
+The dense references and default solver settings remain available.
+
+See [MIGRATION.md](../MIGRATION.md#wp1924-operator-cross-checks) for the
+CPU and CUDA results, SPECULA comparisons and numerical limits.
+Julia 1.13 or newer in the 1.x series is required.
+
 ## v0.18.5
 
 This release packages the WP13–WP18 implementation at `ea73c891c960`.

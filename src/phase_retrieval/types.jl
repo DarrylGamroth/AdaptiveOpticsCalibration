@@ -69,7 +69,9 @@ struct LiFTSolveNormalEquations <: AbstractLiFTSolveMode end
 abstract type AbstractLiFTDamping end
 """Select no requested Levenberg--Marquardt damping."""
 struct LiFTDampingNone <: AbstractLiFTDamping end
-"""Fixed Levenberg--Marquardt damping policy."""
+"""Fixed Levenberg--Marquardt policy applied on every step, including QR.
+The diagnostic regularization reports the effective diagonal load in the
+weighted, rate-normalized normal equations."""
 struct LiFTLevenbergMarquardt{T<:AbstractFloat} <: AbstractLiFTDamping
     lambda0::T
     growth::T
@@ -85,7 +87,7 @@ function LiFTLevenbergMarquardt(
     return LiFTLevenbergMarquardt{T}(T(lambda0), T(growth), T(condition_rtol))
 end
 
-"""Adaptive Levenberg--Marquardt damping policy."""
+"""Adapt the requested damping on every step, including QR, using the change in weighted residual norm."""
 struct LiFTAdaptiveLevenbergMarquardt{T<:AbstractFloat} <: AbstractLiFTDamping
     lambda0::T
     growth::T

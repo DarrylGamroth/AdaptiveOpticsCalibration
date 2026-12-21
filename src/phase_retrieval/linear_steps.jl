@@ -106,6 +106,34 @@ end
     damping::Union{LiFTLevenbergMarquardt,LiFTAdaptiveLevenbergMarquardt},
     ::Type{T}) where {T<:AbstractFloat} = inv(max(T(damping.condition_rtol), eps(T)))
 
+# Apply the extra rows of [R; √λ I] one at a time after reducing J = QR.
+# The lower triangle of the QR storage still contains Householder vectors.
+function _damped_qr_step!(workspace, factor, λ::T) where {T}
+    LinearAlgebra.lmul!(adjoint(factor.Q), workspace.residual)
+    rhs, row = workspace.rhs, workspace.fallback_work
+    R = factor.factors
+    copyto!(rhs, 1, workspace.residual, 1, length(rhs))
+    @inbounds for j in eachindex(rhs)
+        fill!(row, zero(T))
+        row[j] = sqrt(λ)
+        value = zero(T)
+        for i in j:length(rhs)
+            iszero(row[i]) && continue
+            radius = hypot(R[i, i], row[i])
+            c, s = R[i, i] / radius, row[i] / radius
+            R[i, i] = radius
+            for k in (i + 1):length(rhs)
+                a, b = R[i, k], row[k]
+                R[i, k], row[k] = c * a + s * b, c * b - s * a
+            end
+            rhs[i], value = c * rhs[i] + s * value, c * value - s * rhs[i]
+        end
+    end
+    n = length(rhs)
+    ldiv!(LinearAlgebra.UpperTriangular(view(R, 1:n, 1:n)), rhs)
+    return nothing
+end
+
 function _solve_qr!(workspace::LiFTWorkspace{T}, damping::AbstractLiFTDamping,
         state::T) where {T<:AbstractFloat}
     copyto!(workspace.jacobian_backup, workspace.jacobian)
@@ -121,6 +149,11 @@ function _solve_qr!(workspace::LiFTWorkspace{T}, damping::AbstractLiFTDamping,
     if condition > _qr_condition_limit(damping, T)
         λ, fallback = _solve_normal!(workspace, damping, state, workspace.jacobian_backup)
         return condition, λ, false, true
+    end
+    λ = _effective_lambda(damping, state, workspace.normal)
+    if !iszero(λ)
+        _damped_qr_step!(workspace, factor, λ)
+        return condition, λ, true, false
     end
     ldiv!(factor, workspace.residual)
     @inbounds @simd for index in eachindex(workspace.rhs)

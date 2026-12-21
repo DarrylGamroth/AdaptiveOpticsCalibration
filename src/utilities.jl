@@ -56,9 +56,16 @@ function _float_type(::Type{T}, operation::AbstractString) where {T<:Real}
     return F
 end
 
+import LinearAlgebra: Diagonal, Adjoint, Transpose
+
+# A Diagonal can report different data IDs from its mutable diagonal.
+_alias_storage(array) = array
+_alias_storage(array::Diagonal) = array.diag
+_alias_storage(array::Union{Adjoint,Transpose}) = _alias_storage(parent(array))
+
 @inline _mightalias_any(::AbstractArray, ::Tuple{}) = false
 @inline function _mightalias_any(array::AbstractArray, arrays::Tuple)
-    return Base.mightalias(array, first(arrays)) ||
+    return Base.mightalias(_alias_storage(array), _alias_storage(first(arrays))) ||
         _mightalias_any(array, Base.tail(arrays))
 end
 
