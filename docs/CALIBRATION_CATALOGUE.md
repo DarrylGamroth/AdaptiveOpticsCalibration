@@ -23,6 +23,7 @@ references and selected additions. It is not instrument qualification evidence.
 | Pairwise focal-plane estimation and EFC | CPU signed probe estimation and regularized one- or two-mirror correction implemented | Physical acquisition, spectral association, calibration, and actuator adoption remain with the composing application. Includes rank and box optimality diagnostics. |
 | PASTIS and modal contrast budgets | CPU mean field/intensity, field covariance, weighted sensitivity, and independent tolerance allocation implemented | Caller supplies the modal basis, aligned optical derivatives, spectral weights and AO covariance. Verified against pinned HCIPy arrays and an independent segmented-pupil Fourier ensemble. |
 | LiFT | Iterative focal-plane phase retrieval implemented | Requires a supplied forward model and conventions; distinct from optimizing an image-sharpness metric. |
+| [Separable inverse](SEPARABLE.md) | Masked per-channel fit with sparse and protected low-rank corrections | Supply grid registration, a dense inverse, protected coordinates and a reference flat. Validate the approximation on independent data. |
 | Reconstructors | SVD, Tikhonov, covariance-weighted MAP and stroke-weighted methods implemented | Require accepted input matrices, covariances, priors, coordinates and numerical policy. They do not validate an interaction acquisition by themselves. |
 
 ## External primary references

@@ -252,6 +252,14 @@ separately justified algorithm-specific owner.
 - Separate reusable workspace from borrowed factors. Check independent solves,
   allocation scaling and synchronized CPU and CUDA products at WP31 sizes.
 
+## WP44 separable reconstruction
+
+- Compare the assembled operator, including masked channel order, sparse
+  support, protected moments and flat response. Bases can differ by sign.
+- Report fit agreement, dense approximation error and application roundoff
+  separately. Record the metric, ranks, precision and probe. Keep offline CPU
+  fitting distinct from qualification of online application and feedback.
+
 ## WP40 and WP43 CPU replay
 
 - Share read-only factors only. Allocate private solve results and workspace
