@@ -247,7 +247,12 @@ correction = AOC.process(stream, read_pair!)
 
 The reader supplies both signed responses in pair order. Zonal and
 balanced Hadamard designs retain actuator indices and inverse row energies.
-Spatial sinusoidal designs form positive commands for a cold thin SVD.
+Spatial CPU campaigns can reduce actuator panels by QR before the thin SVD.
+Use `AOC.prepare(fit_method, (M, nothing, spatial); block_rows=64)` to
+set the panel height below the actuator count. Zero forces batch preparation.
+For tall inputs the panel path stores directions and weights, regenerating
+positive commands for the nominal response. Wide or square designs, device
+plans and uncertain spectral boundaries use the batch SVD.
 The nominal and optional local maps, and the probe plan, must remain fixed.
 
 For a diagonal noise model, restrict the solve to a supplied command

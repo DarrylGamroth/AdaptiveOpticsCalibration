@@ -267,3 +267,11 @@ separately justified algorithm-specific owner.
 - Compare concrete native and portable specializations with scalar equations
   on odd masked grids and views. Record instruction, library and complete
   workload evidence separately. Respect the process CPU mask.
+
+## WP35 spatial calibration
+
+- Compare spatial panels against the complete command SVD, including masked,
+  deficient and cutoff cases. Check a single row and a short tail. Preserve
+  sign order, interruption recovery, held-out response and other probe bases.
+- Measure setup, acquisition, peak RSS and retained factors separately.
+  Keep the batch path for unsupported backends and ambiguous truncation.
