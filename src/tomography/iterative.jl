@@ -14,6 +14,10 @@ host Boolean grid_mask in guide sample order for padded FFT convolution
 on a common affine layer lattice. Incompatible geometry is rejected.
 Set preconditioner_block > 1 for exact block Jacobi on consecutive
 measurement rows. Setup evaluates only the selected diagonal blocks.
+
+Set fit_action to :direct for the full source stack, :fused to accumulate
+the weighted prediction without it or :fft for compatible translated fit
+lattices on the same mask. All three use the original PCG residual test.
 """
 struct VonKarmanTomography{T<:AbstractFloat} <: AbstractCalibrationMethod
     rtol::T
@@ -21,9 +25,10 @@ struct VonKarmanTomography{T<:AbstractFloat} <: AbstractCalibrationMethod
     radial_samples::Int
     grid_mask::Union{Nothing,BitMatrix}
     preconditioner_block::Int
+    fit_action::Symbol
     function VonKarmanTomography(; rtol::T, max_iterations::Integer, radial_samples::Integer=0,
             grid_mask::Union{Nothing,AbstractMatrix{Bool}}=nothing,
-            preconditioner_block::Integer=1) where {T<:AbstractFloat}
+            preconditioner_block::Integer=1, fit_action::Symbol=:direct) where {T<:AbstractFloat}
         zero(T) < rtol < one(T) || throw(ArgumentError("rtol must lie in (0,1)"))
         max_iterations > 0 || throw(ArgumentError("positive iteration limit required"))
         (radial_samples == 0 || 2 <= radial_samples < typemax(Int)) ||
@@ -32,9 +37,11 @@ struct VonKarmanTomography{T<:AbstractFloat} <: AbstractCalibrationMethod
             _require_cpu_arrays(grid_mask)
             iszero(radial_samples) || throw(ArgumentError("choose either FFT or radial table"))
         end
+        fit_action in (:direct, :fused, :fft) || throw(ArgumentError("unknown fit action"))
+        fit_action === :fft && isnothing(grid_mask) && throw(ArgumentError("FFT fit requires grid_mask"))
         mask = isnothing(grid_mask) ? nothing : BitMatrix(grid_mask)
         preconditioner_block > 0 || throw(ArgumentError("positive block size required"))
-        return new{T}(rtol, Int(max_iterations), Int(radial_samples), mask, Int(preconditioner_block))
+        return new{T}(rtol, Int(max_iterations), Int(radial_samples), mask, Int(preconditioner_block), fit_action)
     end
 end
 
@@ -68,7 +75,7 @@ function VonKarmanTomographySpecification(covariance::VonKarmanCrossCovarianceSp
         fit_weights, output_scale)
 end
 
-struct IterativeTomographyPlan{T,G,P,V<:AbstractVector{T},F,B} <: AbstractCalibrationPlan
+struct IterativeTomographyPlan{T,G,P,V<:AbstractVector{T},F,B,H} <: AbstractCalibrationPlan
     geometry::G
     projection::P
     variance::V
@@ -76,6 +83,7 @@ struct IterativeTomographyPlan{T,G,P,V<:AbstractVector{T},F,B} <: AbstractCalibr
     fit_weights::V
     table::V
     spectrum::F
+    fit_action::H
     block_inverse::B
     output_scale::T
     rtol::T
@@ -140,6 +148,7 @@ function prepare(method::VonKarmanTomography, spec::VonKarmanTomographySpecifica
         throw(ArgumentError("invalid Jacobi preconditioner"))
     return IterativeTomographyPlan(g, copy(P), variance, inverse_diagonal,
         weights, _radial_table(g, method.radial_samples), _grid_spectrum(g, method.grid_mask),
+        method.fit_action === :fft ? _fit_spectrum(g, method.grid_mask, weights) : Val(method.fit_action),
         _block_inverse(g, P, variance, method.preconditioner_block),
         scale, rtol, method.max_iterations)
 end
@@ -154,7 +163,7 @@ function allocate_workspace(p::IterativeTomographyPlan)
     v = p.variance
     work = (solution=similar(v), residual=similar(v), direction=similar(v),
         image=similar(v), preconditioned=similar(v), phase=similar(v, _guide_count(g)),
-        correlated=similar(v, _guide_count(g)), cross=similar(v, _fit_count(g)),
+        correlated=similar(v, _guide_count(g)), cross=similar(v, _cross_length(p)),
         candidate=similar(v, size(g.fit_coordinates, 1)))
     return isnothing(p.spectrum) ? work : (; work..., fft=_fft_workspace(p.spectrum))
 end
@@ -290,15 +299,17 @@ function process!(result::TomographyEstimate, w::NamedTuple, p::IterativeTomogra
     if !isnothing(p.spectrum)
         retained = (retained..., p.spectrum.kernel, p.spectrum.indices)
     end
-    _check_vectors(g, buffers, (f, m, m, m, m, m, m, n, n, _fit_count(g), f), retained)
+    if p.fit_action isa NamedTuple
+        retained = (retained..., p.fit_action.kernel, p.fit_action.indices)
+    end
+    _check_vectors(g, buffers, (f, m, m, m, m, m, m, n, n, _cross_length(p), f), retained)
     if !isnothing(p.spectrum)
         scratch = (w.fft.input, w.fft.output)
         (_any_pair_alias(scratch) || _any_cross_alias(scratch, (buffers..., retained...))) && throw(ArgumentError("FFT scratch overlap"))
     end
     iterations, residual = _solve_tomography!(w, p, b)
     mul!(w.phase, p.projection', w.solution)
-    _covariance_mul!(w.cross, g, w.phase, Val(:cross))
-    mul!(w.candidate, transpose(reshape(w.cross, length(p.fit_weights), f)), p.fit_weights)
+    _predict_fit!(w, p, p.fit_action)
     w.candidate .*= p.output_scale
     all(isfinite, w.candidate) || throw(ArgumentError("nonfinite tomography estimate"))
     copyto!(result.estimate, w.candidate)
@@ -306,4 +317,32 @@ function process!(result::TomographyEstimate, w::NamedTuple, p::IterativeTomogra
     result.iterations = iterations
     result.relative_residual = residual
     return result
+end
+
+_cross_length(p) = p.fit_action isa Val{:direct} ? _fit_count(p.geometry) : 0
+
+function _predict_fit!(w, p, ::Val{:direct})
+    _covariance_mul!(w.cross, p.geometry, w.phase, Val(:cross))
+    mul!(w.candidate, transpose(reshape(w.cross, length(p.fit_weights), :)), p.fit_weights)
+end
+
+_predict_fit!(w, p, spectrum::NamedTuple) =
+    _fft_covariance!(w.candidate, spectrum, w.fft, w.phase)
+_predict_fit!(w, p, ::Val{:fused}) =
+    _weighted_cross!(w.candidate, p.geometry, w.phase, p.fit_weights)
+
+function _weighted_cross!(y, g, x, weights)
+    for i in eachindex(y)
+        acc = zero(eltype(y))
+        for s in eachindex(weights)
+            row = (i-1)*length(weights) + s
+            total = zero(eltype(y))
+            for j in eachindex(x)
+                total += _covariance_entry(g, row, j, Val(:cross)) * x[j]
+            end
+            acc += weights[s] * total
+        end
+        y[i] = acc
+    end
+    return y
 end

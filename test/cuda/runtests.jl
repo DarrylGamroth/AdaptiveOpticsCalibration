@@ -19,6 +19,11 @@ if selected_domain in (nothing, "tomography")
     IterativeTomographyTests.exercise(CUDA.CuArray, CUDA.CUDABackend())
 end
 
+if selected_domain in (nothing, "gain")
+    include(joinpath(@__DIR__, "..", "spectral_gains.jl"))
+    SpectralGainTests.exercise(CUDA.CuArray)
+end
+
 if selected_domain in (nothing, "operators")
     include(joinpath(@__DIR__, "..", "operator_fits.jl"))
     OperatorFitTests.exercise(CUDA.CuArray)

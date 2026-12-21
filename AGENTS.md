@@ -191,3 +191,19 @@ separately justified algorithm-specific owner.
 - Require focused CPU and real CUDA tests with scalar indexing disabled,
   independent numerical references, synchronized timings and disclosure
   of setup, workspace, backend transfers and applicability limits.
+
+## WP19–24 validation
+
+- Verify both directions of factored modal synthesis and analytic maps.
+  Preserve pupil masking, normalization, mode order, units and work ownership.
+- Compare generated signed probes with explicit commands. Check unequal
+  amplitudes, repeated singular values, truncation and failed acquisition.
+- Validate fused and FFT fit prediction against the direct action. Reject
+  incompatible grids. Keep the direct PCG residual and restart.
+- Compare real spectral products and bounded mode batches with the full
+  complex reference, including sensitivity floors, weak modes and flux.
+- Test projected fits on independent vectors, rank loss, masks and nuisance
+  rejection. Label restrictions of the trial space and retain exact TSVD.
+- Exercise both precisions on CPU and real CUDA with scalar indexing off.
+  Include setup, retained bytes, peak or scoped memory, scratch, transfers,
+  numerical error and synchronized reuse in the paired benchmarks.

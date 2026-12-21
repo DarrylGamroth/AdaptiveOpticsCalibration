@@ -5,7 +5,9 @@ Prepare with (nominal, local_correction_or_nothing, commands). The columns
 of commands are the actual positive perturbations X. Negative perturbations
 must be their opposites. Call process with a reader (out, j, sign) that
 overwrites one response for sign +1 or −1. The nominal and local maps are
-borrowed read-only. Probe commands are frozen during preparation. Apply the
+borrowed read-only. Matrix commands are frozen during preparation. A borrowed ProbeBlocks
+plan for zonal or balanced Hadamard commands uses row energies with ties
+in actuator order. Spatial sinusoidal blocks use a cold thin SVD. Apply the
 returned map or prepare ResidualAction for repeated use.
 """
 struct StreamedCorrection{M} <: AbstractCalibrationMethod
@@ -41,21 +43,99 @@ function prepare(method::StreamedCorrection, (A, S, X)::Tuple{
     return StreamedPlan(base, copy(X), U, weights)
 end
 
+# Selected columns of I. Both directions operate on the backend index vector.
+struct ActuatorSelection{T,V<:AbstractVector{Int}} <: AbstractMatrix{T}
+    indices::V
+    count::Int
+end
+
+Base.size(a::ActuatorSelection) = (a.count, length(a.indices))
+Base.dataids(a::ActuatorSelection) = Base.dataids(a.indices)
+Base.similar(a::ActuatorSelection, ::Type{T}, dims::Dims) where {T} =
+    similar(a.indices, T, dims)
+function Base.getindex(a::ActuatorSelection{T}, i::Int, j::Int) where {T}
+    @boundscheck checkbounds(a, i, j)
+    return T(i == a.indices[j])
+end
+Base.copy(a::ActuatorSelection{T}) where {T} =
+    ActuatorSelection{T,typeof(a.indices)}(copy(a.indices), a.count)
+
+function mul!(y::AbstractVector{T}, at::Adjoint{T,<:ActuatorSelection{T}},
+              x::AbstractVector{T}) where {T}
+    a = parent(at)
+    _check_action(y, at, x)
+    y .= view(x, a.indices)
+    return y
+end
+
+function mul!(y::AbstractVector{T}, a::ActuatorSelection{T}, x::AbstractVector{T},
+              α::Number, β::Number) where {T}
+    _check_action(y, a, x)
+    iszero(β) ? fill!(y, zero(T)) : (y .*= β)
+    view(y, a.indices) .+= α .* x
+    return y
+end
+mul!(y::AbstractVector{T}, a::ActuatorSelection{T}, x::AbstractVector{T}) where {T} =
+    mul!(y, a, x, one(T), zero(T))
+
+function prepare(method::StreamedCorrection, (A, S, probes)::Tuple{
+        AbstractMatrix{T},Union{Nothing,AbstractMatrix{T}},ProbeBases.ProbeBlockPlan{T}}) where {T}
+    n = probes.corrector_count
+    n == size(A, 2) || throw(DimensionMismatch("probe count"))
+    m = probes.exposure_count ÷ 2
+    if probes.kind isa Val{:spatial}
+        X = similar(first(probes.data), n, m)
+        for j in 1:m
+            process!(view(X, :, j), probes, 2j - 1)
+        end
+        return prepare(method, (A, S, X))
+    end
+    base = prepare(method.method, (A, S))
+    amplitudes = first(probes.data)
+    norms = abs.(Array(amplitudes)) .* sqrt(T(probes.kind isa Val{:zonal} ? 1 : m))
+    cutoff = base.rtol * maximum(norms)
+    r = min(base.max_rank, count(>(cutoff), norms))
+    r > 0 || throw(ArgumentError("no retained calibration directions"))
+    order = sortperm(norms; rev=true)[1:r]
+    indices = copyto!(similar(amplitudes, Int, r), order)
+    inverse = copyto!(similar(amplitudes, r), inv.(norms[order]).^2)
+    all(isfinite, inverse) && all(>(zero(T)), inverse) ||
+        throw(ArgumentError("unrepresentable inverse row energies"))
+    return StreamedPlan(base, probes, ActuatorSelection{T,typeof(indices)}(indices, n), inverse)
+end
+
+function _stream_columns(p, X::AbstractMatrix)
+    return axes(X, 2), j -> (view(X, :, j), view(p.weights, :, j))
+end
+
+function _stream_columns(p, probes::ProbeBases.ProbeBlockPlan)
+    command = allocate_result(probes)
+    weights = similar(p.weights)
+    function column(j)
+        process!(command, probes, 2j - 1)
+        weights .= view(command, p.directions.indices) .* p.weights
+        return command, weights
+    end
+    return 1:probes.exposure_count÷2, column
+end
+
 function process(p::StreamedPlan, read!)
     X, A, S = p.commands, p.base.model, p.base.sparse
-    T = eltype(X)
-    left = similar(X, size(A, 1), size(p.directions, 2))
+    columns, column = _stream_columns(p, X)
+    T = eltype(A)
+    left = similar(p.weights, size(A, 1), size(p.directions, 2))
     fill!(left, zero(T))
-    pos = similar(X, size(A, 1))
+    pos = similar(left, size(A, 1))
     neg, model = similar(pos), similar(pos)
-    for j in axes(X, 2)
+    for j in columns
+        command, weights = column(j)
         fill!(pos, T(NaN))
         fill!(neg, T(NaN))
         read!(pos, j, 1)
         read!(neg, j, -1)
-        _apply_model!(model, A, S, view(X, :, j))
+        _apply_model!(model, A, S, command)
         @. pos = (pos - neg) / T(2) - model
-        row = transpose(view(p.weights, :, j))
+        row = transpose(weights)
         @. left += pos * row
     end
     all(isfinite, left) || throw(ArgumentError("incomplete or nonfinite empirical fit"))

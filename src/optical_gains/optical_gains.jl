@@ -24,6 +24,8 @@ import ..AdaptiveOpticsCalibration:
 include("gain_sensing.jl")
 include("fourier.jl")
 include("storage.jl")
+include("spectral.jl")
+export SpectralGainSensing
 include("modal_dither_response.jl")
 include("bounded_update.jl")
 

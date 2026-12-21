@@ -661,3 +661,32 @@ CPU and accelerator execution must agree on order, precision and normalization.
   uses × application time among eligible candidates under a byte budget
   and error limit. Costs are supplied for one workload and device. Retain
   deterministic tie order. Selection and construction occur before use.
+
+## WP19–24 bounded calibration operators
+
+These alternatives are opt-in. Borrowed maps must be fixed while prepared.
+Workspaces are independent and replaceable. Keep existing dense references.
+
+* **WP19.** Compose mirror influence M with command modes V. The two actions
+  are M(Vc) and Vᵀ(Mᵀx), including any mask in M. Preserve flattened pupil
+  order and keep intermediate vectors in the workspace.
+* **WP20.** Reuse indexed signed exposures. For orthogonal command rows
+  with squared norms dᵢ, the inverse weight of column j is Xᵢⱼ/dᵢ.
+  Select leading row norms, breaking ties in actuator order. Preserve the
+  thin SVD route for general designs. Stream positive-minus-negative half
+  differences and apply the same nominal and local correction conventions.
+* **WP21.** Consume real analytic mode maps through their forward and
+  transpose products. AOS owns Noll indexing and physical pupil sampling.
+* **WP22.** Predict Σₛ wₛ Cₛ Pᵀu directly into the common output pupil.
+  For compatible affine grids, use zero-padded guide-to-fit displacement
+  kernels. Keep direct evaluation for unequal layer scales or rotations.
+  The PCG acceptance test always uses the original covariance.
+* **WP23.** A real mode has conjugate forward and inverse spectra under the
+  centered unitary convention. Store |F(b)|² as real weights. Retain complex
+  impulse-response products and sensitivity ratios. Bound transient mode
+  storage by an explicit block size and allow selected modes to be cached.
+* **WP24.** Apply the masked, whitened response and its adjoint in a trial
+  subspace. Reject whitened nuisance directions before inversion. Use the
+  unsuppressed scale for truncation. Report rank and subspace diagnostics.
+  A restricted inverse is approximate outside that space. Preserve the
+  exact dense preparation for full spectral diagnostics.

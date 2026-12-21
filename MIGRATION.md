@@ -294,3 +294,62 @@ of `test/cuda/runtests.jl` passed 960 checks on a GeForce RTX 3080 with
 CUDA.jl 6.6.0, KernelAbstractions 0.10.9 and scalar indexing disabled.
 The AOS `docs/backend-validation-guide.md` records the paired commands
 and the synchronized measurements from `benchmarks/operator_fits.jl`.
+
+## WP19–24 operator cross-checks
+
+The paired development worktrees started at public AOC
+`f33a6d8bf487a82a80ad821cd1e25b9fe668be4d` and AOS
+`7df3563a558b86adfdd5f28f446f4623b8a726fe` on `codex/wp19-24`.
+Both were clean before the documentation changes. The separate archived
+checkout and its unpublished separable reconstructor were excluded.
+
+The independent CPU check used SPECULA
+`d36e8d20eb541b5d32341baba696fb295116b399` with `specula.init(-1, 0)`
+and NumPy Float64. The following input mappings reproduce the checks.
+
+* **WP19.** In `test/operator_calibration.jl`, use the three-by-two A
+  and two-by-two B as the combined response AB. Applying
+  `Intmat.pseudo_invert` to observations AB times (1, −2) recovered
+  (1, −2). The separate Julia adjoint and mask tests check the composition.
+  AOS compares the physical LiFT columns and field derivatives against
+  sampled propagation.
+* **WP20.** Multiply the two-by-three F from the same fixture by X =
+  diag(1, 2, 3) and then by `Intmat.pseudo_invert(X, n_modes_to_drop=1)`.
+  The rows are (0, 2, 3) and (0, 0, 2). The signed Hadamard test targets
+  the same retained actuator span. Equal-energy ordering is a local rule.
+* **WP21.** SPECULA `ZernikeGenerator._rnm_jacobi` with (n, |m|) = (4, 2)
+  at radii (0, ¼, ½, ¾, 1) returned (0, −0.171875, −0.5, −0.421875, 1).
+  AOS compares these radial values before angular and pupil normalization.
+  It checks azimuth, mask, scaling and centering against the sampled optic
+  because the two libraries assign single indices differently.
+* **WP22.** Use the WP14 masked guide coordinates, displace both fit
+  grids by (0.2, −0.3) m and weight them by (0.6, 0.4).
+  Evaluate all guide and cross separations with
+  `InfinitePhaseScreen.phase_covariance` at r₀ = 0.3 m and L₀ = 15 m.
+  For `Pgrid` in `test/iterative_tomography.jl`, noise diag(3, 4, 2)
+  and slopes (0.2, 0.3, −0.1), the dense prediction is
+  (0.18035105052818, 0.06986524339612, 0.08525956793068, −0.12376933429562).
+  Julia compares both fit actions, the exact residual and invalid grids.
+* **WP23.** No matching SPECULA complete-frame gain estimator was used.
+  The existing centered forward and inverse FFT implementation supplies
+  independent complex sensitivities. The tests permute the spectral cache
+  by half the grid on both axes to compare its unshifted real weights.
+  They also check flux, unity on weak modes and changed frames.
+* **WP24.** Use the first five valid rows of [D N] and x from
+  `test/projected_action.jl`. `Lift.computeReconstructor` with variances
+  (1, 4, 2, 3, 7) and `Intmat.pseudo_invert` on the whitened joint design
+  both yield command entries (187/41, 62/41). The trial restriction,
+  coupling diagnostic and command folding are checked by direct equations.
+
+These comparisons cover numerical references. The actual CUDA tests check
+backend execution with scalar indexing disabled. See the paired AOS
+`docs/backend-validation-guide.md` for the host, commands and timings.
+
+On `rtc`, Julia 1.13.5 on Linux x86-64 passed 5,973 checks in the full
+`Pkg.test()` run, including Aqua and KernelAbstractions CPU. Documenter
+built all public pages and executed the bounded-storage examples. The
+`operators`, `tomography` and `gain` selectors in `test/cuda/runtests.jl`
+passed 1,353 checks on the NVIDIA GeForce RTX 3080 with CUDA.jl 6.6.0,
+KernelAbstractions 0.10.9, CUDA runtime 13.5.0 and driver 620.70.10.
+The paired development environment loaded the public source trees by path.
+These results do not qualify AMDGPU or an installed registry release.
