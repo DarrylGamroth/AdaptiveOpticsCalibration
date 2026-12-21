@@ -852,3 +852,41 @@ scratch. The undamped path is unchanged. The normal-equation path and
 fallback use the same effective load policy. Diagnostics record the load
 actually applied. A previously ignored damping request can therefore
 change a fitted trajectory.
+
+### WP32–33 reusable structured actions
+
+A separable response can carry real output weights. The adjoint applies
+these weights before the two contractions. The caller owns a rectangular
+intermediate for each prepared direction and a weighted input buffer only
+for the weighted adjoint. ResidualAction and WeightedFit reuse these buffers
+through allocate_workspace. Calibration owns no physical mirror state.
+Direct mul! remains available for occasional calls. See issue #8.
+
+On rtc, run the following separately for each backend with this checkout
+and CUDA.jl in the environment.
+
+```sh
+for b in cpu cuda; do
+    OPENBLAS_NUM_THREADS=1 taskset -c 14 julia --startup-file=no -t1 --project=env benchmark/grid_workspace.jl "$b" "benchmark/wp33-$b.csv"
+done
+```
+
+Starting at clean main 247ab52 in the rtc-main checkout, we tested Julia
+1.13.5, OpenBLAS ILP64, Ryzen 9 9950X3D and RTX 3080 with CUDA.jl 6.6.0,
+runtime 13.5 and scalar indexing disabled. The housekeeping CPU was shared
+with ordinary host activity. The CPU test suite ran on a separate core.
+The [CPU](benchmark/wp33-cpu.csv) and [CUDA](benchmark/wp33-cuda.csv)
+tables cover sides 16, 32, 48 and 64, both directions and both precisions.
+They give one warmed setup (plan, result and scratch given factors),
+retained scratch and 101 synchronized calls per case. Hybrid rows add a
+known rank-eight correction. Relative errors against a Float64 calculation
+were below 2.1 × 10⁻⁷. See the rectangular Kronecker and weighted solve
+regressions in test/operator_calibration.jl for independent references.
+
+The grid-sized temporary moved to reusable storage. Both CPU paths allocated
+144 host bytes per call at every size, down from 16,568 bytes for the
+WP31 side-64 Float32 grid. CUDA grid and hybrid calls respectively allocated
+2,384 and 5,088 host bytes and requested 16–32 and 36–68 device bytes
+according to CUDA.@allocated. Neither scales with grid size. These counts
+exclude pool reservation and vendor-internal storage. There is no blanket
+zero-allocation claim. WP32 measures complete physical fits separately.
