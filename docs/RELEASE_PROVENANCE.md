@@ -6,6 +6,18 @@ package under the [MIT license](../LICENSE) and is the source for the active
 Julia registry entries. The separate private development repository retains
 the earlier integration history and historical release trees.
 
+## v0.18.6
+
+This release packages WP19–WP24 at `c9ba99391ef5`. The
+[bounded calibration methods](src/bounded.md) add adjoint modal synthesis,
+indexed probe fitting, fused and FFT fit prediction, real spectral gain
+caches and projected reconstruction in a supplied command trial space.
+The dense references and default solver settings remain available.
+
+See [MIGRATION.md](../MIGRATION.md#wp1924-operator-cross-checks) for the
+CPU and CUDA results, SPECULA comparisons and numerical limits.
+Julia 1.13 or newer in the 1.x series is required.
+
 ## v0.18.5
 
 This release packages the WP13–WP18 implementation at `ea73c891c960`.

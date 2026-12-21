@@ -17,7 +17,7 @@ Add the public release directly from Julia's package manager.
 ```julia
 using Pkg
 Pkg.add(url="https://github.com/DarrylGamroth/AdaptiveOpticsCalibration.git",
-        rev="v0.18.5")
+        rev="v0.18.6")
 ```
 
 With the [DarrylGamrothRegistry](https://github.com/DarrylGamroth/PackageRegistry)
