@@ -53,3 +53,7 @@ OperatorFitTests.exercise(Array)
 
 include("nonlinear_calibration.jl")
 NonlinearCalibrationTests.exercise(Array)
+
+include("review_regressions.jl")
+CalibrationReviewTests.exercise(Array)
+CalibrationReviewTests.reference()

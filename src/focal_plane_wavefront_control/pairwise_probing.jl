@@ -182,6 +182,12 @@ function _validate_probe_inputs(plan::PairwiseProbePlan{T}, output, inputs) wher
     return nothing
 end
 
+@inline _probe_difference(::Type{T}, a, b) where {T} = T(a) - T(b)
+@inline _probe_difference(::Type{T}, a::Integer, b::Integer) where {T} =
+    T(big(a) - big(b))
+@inline _probe_difference(::Type{T}, a::DetectorInteger, b::DetectorInteger) where {T} =
+    T(Int128(a) - Int128(b))
+
 function _probe_row(::Type{T}, inputs, sample, pair) where {T}
     plus = Complex{T}(inputs.positive_field[sample, pair])
     minus = Complex{T}(inputs.negative_field[sample, pair])
@@ -192,8 +198,8 @@ function _probe_row(::Type{T}, inputs, sample, pair) where {T}
     # |plus|² - |minus|² = Re(conj(plus + minus) * (plus - minus)).
     # This also avoids subtracting two nearly equal probe energies.
     probe_energy_difference = real(conj(plus + minus) * difference)
-    observed_difference = T(inputs.positive_intensity[sample, pair]) -
-        T(inputs.negative_intensity[sample, pair])
+    observed_difference = _probe_difference(T, inputs.positive_intensity[sample, pair],
+        inputs.negative_intensity[sample, pair])
     a = scale * (2 * real(difference))
     b = scale * (2 * imag(difference))
     value = scale * (observed_difference - probe_energy_difference)
@@ -327,7 +333,7 @@ function _stream_rotation(state, positive, negative, plus, minus, variance, vali
     u, v = Complex{T}(plus), Complex{T}(minus)
     d = u - v
     scale = inv(sqrt(T(variance)))
-    value = T(positive) - T(negative) - real(conj(u + v) * d)
+    value = _probe_difference(T, positive, negative) - real(conj(u + v) * d)
     return _probe_update(state, scale * (2 * real(d)), scale * (2 * imag(d)), scale * value)
 end
 

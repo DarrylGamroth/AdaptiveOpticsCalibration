@@ -233,3 +233,14 @@ separately justified algorithm-specific owner.
   contention, setup, workspace, synchronized reuse, allocations and spread.
   Disable scalar CUDA indexing. Vary size, rank and reuse before recommending
   a strategy. Report inconclusive comparisons and retain explicit selection.
+
+## Review regression checks
+
+- Keep batch and streamed pairwise fits invariant under a common integer
+  offset. Check both signs at signed and unsigned limits on CPU and CUDA.
+- Reject fit destinations and scratch overlapping the backing storage of
+  diagonal factors. Follow rejection with a valid solve.
+- Check the first damped LiFT step against the augmented system. Exercise
+  adaptive updates and report the actual load in normalized coordinates.
+- Include scaled and orthogonal least-squares inputs and finite extreme
+  central differences. Use independent wider arithmetic for the reference.

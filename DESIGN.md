@@ -822,3 +822,33 @@ The grid crossover on CUDA lies between sides 32 and 48, the corrected
 one between 48 and 64. CPU favored structured and hybrid throughout.
 Prioritize a reusable grid intermediate if repeated allocations matter.
 Retain explicit selection and benchmark the actual deployment wait policy.
+
+## Numerical contracts after the WP31 review
+
+Pairwise probing computes the signed detector count difference before
+rounding to field precision. For machine integers through 64 bits the
+difference fits in Int128 even for mixed signedness. Both streamed and
+batch fits subtract the probe energy difference after this conversion.
+Central differences promote the responses and span together. If finite
+opposite signs overflow on subtraction, halve both responses and the span
+before dividing. The exact integer difference path remains separate.
+
+A weighted fit borrows supplied matrices. A diagonal matrix retains its
+diagonal vector, including when used as an adjoint. That vector must be
+disjoint from output and scratch. When the initial normal residual falls
+below the smallest normal value, CGLS retries with D, b and the damping
+coefficient divided by s = min(1, maxᵢ |bᵢ|) for nonzero data. This leaves
+the minimizer unchanged and scales both normal residuals by 1/s².
+The zero-data case and a vanishing rescaled gradient require no iterations.
+Unrepresentable penalties or nonfinite gradients fail before publication.
+Input or operator products already rounded to zero cannot be reconstructed.
+
+For the weighted, rate-normalized LiFT Jacobian J and residual r, fixed
+and adaptive damping both request a load λ on each iteration. CPU Auto
+and QR retain the existing condition check. After J = QR, rotate the
+rows of √λ I into R and the corresponding zeros into Qᵀr, then solve the
+triangular system. This implements min ‖Jδ − r‖² + λ‖δ‖² with existing
+scratch. The undamped path is unchanged. The normal-equation path and
+fallback use the same effective load policy. Diagnostics record the load
+actually applied. A previously ignored damping request can therefore
+change a fitted trajectory.

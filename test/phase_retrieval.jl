@@ -360,6 +360,28 @@ end
         ordered_observation; initial_coefficients=[0.0, ordered_truth[2], 0.0]))
     @test ordered_result.coefficients ≈ ordered_truth[[3, 1]] rtol=1e-14 atol=1e-14
 
+    # Evaluate the first damped step independently at zero coefficients.
+    # The physical objective divides both J and r by the predicted rate sum.
+    for T in (Float32, Float64)
+        model, _, observed = model_and_observation(T)
+        rate = model.offset .^ 2 .+ 1
+        J = 2 .* model.offset .* model.basis ./ sum(rate)
+        residual = (observed .- rate) ./ sum(rate)
+        λ = T(0.25)
+        expected = [J; sqrt(λ) * I(2)] \ [residual; zeros(T, 2)]
+        plan = prepare(LiFT(iterations=1, solve_mode=LiFTSolveQR(),
+            damping=LiFTLevenbergMarquardt(lambda0=λ),
+            weighting=LiFTReadNoiseWeighting(), model_scaling=LiFTPhysicalRatePreservation()),
+            LiFTSpecification(model, LiFTPhotonRate(); read_noise_std=one(T)))
+        r, w = allocate_result(plan), allocate_workspace(plan)
+        for _ in 1:2
+            @test process!(r, w, plan, LiFTInputs(observed)) === r
+            @test r.coefficients ≈ expected rtol=32eps(T)
+            @test r.diagnostics.regularization == λ
+            @test r.diagnostics.used_qr
+        end
+    end
+
     singular_model = PolynomialModel(zeros(4, 2), ones(4))
     singular_plan = prepare(LiFT(solve_mode=LiFTSolveQR(),
         model_scaling=LiFTPhysicalRatePreservation()),

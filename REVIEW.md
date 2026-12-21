@@ -4,8 +4,8 @@ Reviewed 2026-12-21 UTC on public AdaptiveOpticsCalibration v0.18.7,
 6bdb5cc7e1e53325a6c738f30559fa0d3c36ac6a, branch codex/wp19-24 in
 wp-calibration/AdaptiveOpticsCalibration. The checkout was clean before
 WP31. The review covers the released implementation with the WP31
-benchmark and documentation alongside it. All findings below are open.
-No production algorithms changed.
+benchmark and documentation alongside it. The evidence below describes the
+original failures. See the [follow-up](#follow-up-to-4c482c6) for their disposition.
 
 ## High priority
 
@@ -143,6 +143,45 @@ branch. Main checks included the following.
   environment in DESIGN.md. No new CI, AMDGPU or full CUDA suite was run.
   The 1.13 minimum excludes earlier Julia lines.
 
-Resolve the first three contracts before further optimization. A reusable
+The original recommendation prioritized the first three contracts. A reusable
 grid intermediate is a measured allocation opportunity. Recheck retention
 and total work against the same numerical fixtures before adopting it.
+
+## Follow-up to 4c482c6
+
+The public checkout on codex/wp19-24 was clean after committing WP31.
+The following changes are separate from the benchmark baseline.
+
+| Finding | Disposition | Regression |
+|---|---|---|
+| AOC-31-01 | Fixed signed integer subtraction in both fits | Both signs, mixed signedness, extreme offsets and streamed CUDA |
+| AOC-31-02 | Check the diagonal vector behind a borrowed factor | Weight and transform overlap, scratch, valid reuse |
+| AOC-31-03 | Apply the requested load through augmented QR | Scalar first step, adaptive update and two-column augmented reference |
+| AOC-31-04 | Rescale a vanishing initial gradient with the regularizer | Tiny damped and undamped weighted and ordinary fits, zero and orthogonal controls |
+| AOC-31-05 | Promote before subtraction and rescale overflow | Both signs, adjacent large inputs and genuine overflow |
+
+See [review regressions](test/review_regressions.jl),
+[LiFT solver tests](test/phase_retrieval.jl) and
+[the SPECULA comparison](MIGRATION.md#wp31-review-regressions).
+The initial focused CPU run reported 43 failed assertions. One was a
+reference error in the new adaptive test. Including the current model
+rate in the second step reconciled it with SPECULA and normal equations.
+All 100 focused checks then passed on Julia 1.13.5. The separate LiFT
+test file passed, including the two-column Float32 and Float64 solves.
+
+Full local `Pkg.test()` including Aqua, public documentation checks and
+the Documenter build passed using an isolated copy with identical src and
+test files. For an additional check, use Xoshiro(31), Float32 and Float64,
+n ∈ {1, 2, 5, 12}, m ∈ {n, 2n + 7} and λ ∈ {1/32, 1, 9}. Compare
+the damped QR step for a Gaussian m × n system and vector to the Float64
+SVD solution. Repeat with D = a U Vᵀ, data a b and damping a√λ for
+a = 10⁻²⁴ or 10⁻¹⁸⁰ respectively, comparing CGLS with unscaled normal
+equations. Over 48 cases per solver the maximum relative errors were
+5.11 × 10⁻⁷ and 5.10 × 10⁻⁷ in Float32, and 1.73 × 10⁻¹⁵ and
+2.25 × 10⁻¹⁵ in Float64.
+
+On rtc with Julia 1.13.5, CUDA.jl 6.6.0, KernelAbstractions 0.10.9 and
+the RTX 3080, scalar indexing disabled, `test/cuda/runtests.jl operators`
+passed 749 checks including the 42 new device checks. The `lift` selector
+passed 105 checks. The device LiFT solver uses normal equations. The
+new QR implementation is CPU-only. No AMDGPU or CI run was performed.

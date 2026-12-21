@@ -6,6 +6,7 @@ adoption belong to the caller.
 module FocalPlaneWavefrontControl
 
 import ..Reconstructors
+import ..InteractionMatrices: DetectorInteger
 using LinearAlgebra: Diagonal, mul!, svd!, adjoint, norm
 
 import ..AdaptiveOpticsCalibration: AbstractCalibrationMethod, AbstractCalibrationPlan,

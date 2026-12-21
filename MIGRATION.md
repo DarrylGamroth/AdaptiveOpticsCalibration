@@ -413,3 +413,23 @@ A regression test for a width-one KL callback failed against the first
 blocked implementation. It received a reshaped matrix view. The final
 scalar path reuses concrete vectors and passes the same check on both
 backends. AOC accepts true matrix callbacks only on explicit wider blocks.
+
+## WP31 review regressions
+
+The CPU cross-check used SPECULA
+`d36e8d20eb541b5d32341baba696fb295116b399`, `specula.init(-1, 0)`
+and NumPy 2.4.4 Float64. For the single-sample LiFT test, pass
+H = [1/(1+x), √λ]ᵀ and unit variances to `Lift.computeReconstructor`.
+Apply the result to [(1−x)/(1+x), 0]ᵀ. Starting at x = 0 with λ = 9
+gave 0.1. The second step with λ = 4.5 gave 0.23964313421256792.
+The second normalization divisor is 1.1. For the two-column
+`model_and_observation` fixture in test/phase_retrieval.jl, divide the
+Jacobian and rate residual at zero by the sum of predicted rates and
+append 0.5 I and two zeros. The updated coefficients were approximately
+(0.08409379, −0.06054038).
+
+Applying `Intmat.pseudo_invert` to 4 I and then (1, 1) gave recovered
+quadratures (0.25, 0.25). For [a] with datum a the result was 1 at
+a = 1, 10⁻²⁴ and 10⁻¹⁸⁰. SPECULA checks these floating equations.
+Integer subtraction, finite extremes, storage rejection, solver
+diagnostics and device execution use the local regression fixtures.

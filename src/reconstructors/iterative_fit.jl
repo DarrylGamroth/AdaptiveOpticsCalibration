@@ -70,30 +70,52 @@ function _cgls!(w, A, b, method::IterativeFit{T}) where {T}
     mul!(gradient, adjoint(A), residual)
     baseline = norm(gradient)
     isfinite(baseline) || throw(ArgumentError("invalid initial gradient"))
-    iszero(baseline) && return 0, zero(T)
+    # If A'b may have underflowed, solve the equivalent problem with
+    # A, b and damping all divided by the same measurement scale.
+    scale = one(T)
+    if baseline < floatmin(T)
+        magnitude = maximum(abs, b)
+        iszero(magnitude) && return 0, zero(T)
+        scale = min(magnitude, one(T))
+        if !isone(scale)
+            residual .= b ./ scale
+            mul!(gradient, adjoint(A), residual)
+            gradient ./= scale
+            baseline = norm(gradient)
+            isfinite(baseline) || throw(ArgumentError("unresolvable fit scale"))
+        end
+        iszero(baseline) && return 0, zero(T)
+    end
     # Store pₖ / ‖gₖ‖ instead of pₖ. Squaring the unscaled normal
     # residual can overflow even for a well-conditioned photon-rate map.
     direction .= gradient ./ baseline
-    penalty = method.damping^2
+    damping = method.damping / scale
+    penalty = damping^2
+    isfinite(penalty) && (iszero(damping) || !iszero(penalty)) ||
+        throw(ArgumentError("unrepresentable scaled damping"))
     rho = baseline
     for iteration in 1:method.max_iterations
         mul!(image, A, direction)
+        isone(scale) || (image ./= scale)
         length_image = norm(image)
         if !iszero(penalty)
-            length_image = hypot(length_image, method.damping * norm(direction))
+            length_image = hypot(length_image, damping * norm(direction))
         end
         isfinite(length_image) && length_image > 0 || throw(ArgumentError("least-squares breakdown"))
         alpha = (rho / length_image) / length_image
         @. candidate += alpha * direction
         @. residual -= alpha * image
         mul!(gradient, adjoint(A), residual)
+        isone(scale) || (gradient ./= scale)
         @. gradient -= penalty * candidate
         next = norm(gradient)
         if next <= method.rtol * baseline || iteration == method.max_iterations
             # Confirm stationarity with the actual residual, then restart if needed.
             mul!(image, A, candidate)
             @. residual = b - image
+            isone(scale) || (residual ./= scale)
             mul!(gradient, adjoint(A), residual)
+            isone(scale) || (gradient ./= scale)
             @. gradient -= penalty * candidate
             next = norm(gradient)
             relative = next / baseline
