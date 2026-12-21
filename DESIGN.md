@@ -984,3 +984,49 @@ Julia reported haswell. This is functional validation of the portable
 path under emulation. No separate non-AVX-512 hardware timing was
 available. The PR integrates on d8723e7 after the independent stencil
 change. The benchmark uses the grid API shared by both revisions.
+
+### WP35 spatial command storage
+
+For tall spatial campaigns, generate rows of the positive command matrix X
+from the frozen probe geometry. Factor each successive stack of the previous
+triangular factor and new rows by QR. An SVD of the final small triangle gives
+the singular values and right vectors. Regenerate each row panel to recover
+retained left vectors as X V Σ⁻¹. Use the original precision for command
+sampling, and Float64 for QR and recovery. Apply the same strict cutoff as
+the batch reference. Do not assume Fourier orthogonality on a mask. Retain
+the probe specification, left directions and projection weights. Recreate
+one signed command at a time during acquisition. Fall back to the original
+batch SVD at unresolved thresholds, rank ties and poorly resolved directions.
+
+Use this option explicitly when memory dominates. The default remains batch
+SVD. With n actuators, m positive probes, b rows and rank r, the two extra
+Float64 buffers have (m+b)m and br elements plus QR and small SVD workspace.
+The directions and projection contain (n+m)r elements at command precision.
+At full rank even the retained directions may be as large as X. A fallback
+can allocate the entire batch, so this option is unsuitable for hard caps.
+
+[CPU measurements](benchmark/spatial-cpu.csv) use Julia 1.13.5 on rtc
+(Ryzen 9 9950X3D), one housekeeping core, seed 35, 32 output samples and
+rank cap 16. From this directory run the following in a fresh process per
+row (replace the four arguments with the first four CSV columns).
+
+```sh
+OPENBLAS_NUM_THREADS=1 taskset -c 8 julia --startup-file=no -t1,0 --gcthreads=1 \
+    --project=. benchmark/spatial.jl Float64 4096 256 256
+```
+
+Both paths are warmed on smaller data. RSS is the process high-water mark,
+including compilation, before preparation and after preparation and processing.
+It can hide smaller allocations. Allocated bytes are cumulative per call.
+Plan size includes the borrowed base and command geometry. Response scratch
+counts two measurements and one nominal prediction. Acquisition also needs
+a command vector for regeneration and an output copy of the directions.
+The synthetic reader holds a separate truth map and command buffer. Times
+span three further preparations and signed acquisitions including the reader.
+
+At 4096 × 256, a 256-row panel reduced the Float64 plan from 9,994,480
+to 1,677,728 bytes. Setup allocations fell from 36.82 to 7.25 MB. Setup
+and acquisition medians changed from 59.7 and 39.5 ms to 57.7 and 56.1 ms.
+Float32 plan size fell from 5.00 to 0.84 MB, with total median stage times
+rising from 67.5 to 98.3 ms. The memory saving costs extra command generation.
+No transfers or device allocations are involved in these CPU measurements.

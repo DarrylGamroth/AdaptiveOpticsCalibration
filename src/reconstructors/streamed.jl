@@ -7,7 +7,10 @@ must be their opposites. Call process with a reader (out, j, sign) that
 overwrites one response for sign +1 or −1. The nominal and local maps are
 borrowed read-only. Matrix commands are frozen during preparation. A borrowed ProbeBlocks
 plan for zonal or balanced Hadamard commands uses row energies with ties
-in actuator order. Spatial sinusoidal blocks use a cold thin SVD. Apply the
+in actuator order. Spatial sinusoidal blocks default to a batch thin SVD.
+For tall CPU designs, pass a positive `block_rows` smaller than the actuator
+count to `prepare` to opt into panel QR. Zero forces batch SVD. Square or
+wide designs and ambiguous rank boundaries still use the batch SVD. Apply the
 returned map or prepare ResidualAction for repeated use.
 """
 struct StreamedCorrection{M} <: AbstractCalibrationMethod
@@ -79,11 +82,22 @@ mul!(y::AbstractVector{T}, a::ActuatorSelection{T}, x::AbstractVector{T}) where 
     mul!(y, a, x, one(T), zero(T))
 
 function prepare(method::StreamedCorrection, (A, S, probes)::Tuple{
-        AbstractMatrix{T},Union{Nothing,AbstractMatrix{T}},ProbeBases.ProbeBlockPlan{T}}) where {T}
+        AbstractMatrix{T},Union{Nothing,AbstractMatrix{T}},ProbeBases.ProbeBlockPlan{T}};
+        block_rows::Union{Nothing,Int}=nothing) where {T}
     n = probes.corrector_count
     n == size(A, 2) || throw(DimensionMismatch("probe count"))
     m = probes.exposure_count ÷ 2
+    spatial_cpu = probes.kind isa Val{:spatial} && isnothing(probes.backend)
+    if !isnothing(block_rows)
+        spatial_cpu && 0 <= block_rows < n ||
+            throw(ArgumentError("expected spatial CPU probes and 0 ≤ block_rows < actuator count"))
+    end
     if probes.kind isa Val{:spatial}
+        if !isnothing(block_rows) && block_rows > 0 && n > m
+            base = prepare(method.method, (A, S))
+            plan = _spatial_panels(base, probes, n, m, block_rows)
+            isnothing(plan) || return plan
+        end
         X = similar(first(probes.data), n, m)
         for j in 1:m
             process!(view(X, :, j), probes, 2j - 1)
@@ -102,6 +116,66 @@ function prepare(method::StreamedCorrection, (A, S, probes)::Tuple{
     all(isfinite, inverse) && all(>(zero(T)), inverse) ||
         throw(ArgumentError("unrepresentable inverse row energies"))
     return StreamedPlan(base, probes, ActuatorSelection{T,typeof(indices)}(indices, n), inverse)
+end
+
+function _spatial_rows!(panel, probes, start)
+    for j in axes(panel, 2), i in axes(panel, 1)
+        panel[i, j] = ProbeBases._positive(probes.kind, j, start + i - 1, probes.data...)
+    end
+    all(isfinite, panel) || throw(ArgumentError("nonfinite spatial commands"))
+    return panel
+end
+
+function _spatial_panels(base, probes::ProbeBases.ProbeBlockPlan{T}, n, m, rows) where {T}
+    # Each reduction preserves the singular values without forming X'X.
+    stack = zeros(Float64, m + rows, m)
+    triangle = view(stack, 1:m, :)
+    for start in 1:rows:n
+        height = min(rows, n - start + 1)
+        _spatial_rows!(view(stack, m+1:m+height, :), probes, start)
+        qr!(view(stack, 1:m+height, :))
+        for j in 1:m, i in j+1:m
+            triangle[i, j] = 0
+        end
+    end
+    fit = svd(triangle; full=false)
+    values = fit.S
+    # Preserve batch rejection when finite commands produce a spectrum
+    # outside the range of the command precision.
+    isfinite(T(first(values))) || return nothing
+    cutoff = base.rtol * first(values)
+    r = min(base.max_rank, count(>(cutoff), values))
+    # Do not resolve close cutoff or split singular clusters by changing
+    # the reduction order. Recovery also divides by the retained values.
+    margin = 16eps(T) * first(values)
+    if r == 0 || values[r] <= max(cutoff + margin, sqrt(eps(Float64)) * first(values)) ||
+            (r < m && (abs(values[r+1] - cutoff) <= margin ||
+                values[r] - values[r+1] <= margin))
+        return nothing
+    end
+    projection = fit.Vt[1:r, :] ./ values[1:r]
+    directions = Matrix{T}(undef, n, r)
+    work = Matrix{Float64}(undef, rows, r)
+    for start in 1:rows:n
+        last = min(n, start + rows - 1)
+        block = 1:(last - start + 1)
+        panel = _spatial_rows!(view(stack, block, :), probes, start)
+        mul!(view(work, block, :), panel, projection')
+        copyto!(view(directions, start:last, :), view(work, block, :))
+    end
+    weights = Matrix{T}(projection)
+    all(isfinite, weights) && all(isfinite, directions) ||
+        throw(ArgumentError("nonfinite spatial projection"))
+    return StreamedPlan(base, probes, directions, weights)
+end
+
+function _stream_columns(p, probes::ProbeBases.ProbeBlockPlan{T,Val{:spatial}}) where {T}
+    command = allocate_result(probes)
+    function column(j)
+        process!(command, probes, 2j - 1)
+        return command, view(p.weights, :, j)
+    end
+    return 1:probes.exposure_count÷2, column
 end
 
 function _stream_columns(p, X::AbstractMatrix)
