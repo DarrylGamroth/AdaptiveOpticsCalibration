@@ -201,11 +201,12 @@ function mul!(y::AbstractVector, Rt::Adjoint{<:Any,<:ProjectedMap}, x::AbstractV
 end
 
 """
-    ProjectedTrial(response, variances, nuisance, trial; valid, scale=nothing, command_modes=nothing)
+    ProjectedTrial(response, variances, nuisance, trial; valid, scale=nothing, command_modes=nothing, block_size=1)
 
 Fit ProjectedAction in the supplied command trial space. Use same-device dense
 arrays, diagonal noise variances and a Boolean measurement mask. The response
-needs only real vector products in both directions. For a proper subspace,
+needs real vector products in both directions at width one. Larger
+block_size values require matrix products in both directions. For a proper subspace,
 supply the largest singular value of the valid whitened response before
 nuisance rejection as scale. Supply independent command_modes for folding.
 
@@ -222,14 +223,19 @@ struct ProjectedTrial{A,V,N,B,M,S,F}
     valid::M
     scale::S
     command_modes::F
+    block_size::Int
 end
-ProjectedTrial(A, v, N, B; valid, scale=nothing, command_modes=nothing) =
-    ProjectedTrial(A, v, N, B, valid, scale, command_modes)
+ProjectedTrial(A, v, N, B; valid, scale=nothing, command_modes=nothing, block_size::Int=1) =
+    ProjectedTrial(A, v, N, B, valid, scale, command_modes, block_size)
 
-function _trial_products(A, X)
+function _trial_products(A, X, width)
     Y = similar(X, size(A, 1), size(X, 2))
-    for j in axes(X, 2)
-        mul!(view(Y, :, j), A, view(X, :, j))
+    width > 0 || throw(ArgumentError("positive block size required"))
+    width = min(width, size(X, 2))
+    isempty(X) && return Y
+    for j in 1:width:size(X, 2)
+        cols = width == 1 ? j : j:min(j + width - 1, size(X, 2))
+        mul!(view(Y, :, cols), A, view(X, :, cols))
     end
     all(isfinite, Y) || throw(ArgumentError("nonfinite response product"))
     return Y
@@ -272,7 +278,7 @@ function prepare(method::ProjectedAction, input::ProjectedTrial)
     d = size(V, 2)
     d < n && isnothing(scale) && throw(ArgumentError("restricted trial requires unsuppressed scale"))
     whitening = ifelse.(valid, inv.(sqrt.(ifelse.(valid, variances, one(T)))), zero(T))
-    Y = _trial_products(response, V)
+    Y = _trial_products(response, V, input.block_size)
     Y .*= whitening
     observed = maximum(svdvals(Y))
     σ = isnothing(scale) ? observed : T(scale)
@@ -289,7 +295,7 @@ function prepare(method::ProjectedAction, input::ProjectedTrial)
     r > 0 || throw(ArgumentError("no observable trial directions"))
     sensors = fit.U[:, 1:r] .* whitening
     commands = V * copy(adjoint(fit.Vt[1:r, :]))
-    back = _trial_products(adjoint(response), sensors)
+    back = _trial_products(adjoint(response), sensors, input.block_size)
     coupling = norm(back - V * (V' * back)) / norm(back)
     isfinite(coupling) || throw(ArgumentError("invalid adjoint coupling"))
     if method.folded

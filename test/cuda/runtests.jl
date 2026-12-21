@@ -25,6 +25,8 @@ if selected_domain in (nothing, "gain")
 end
 
 if selected_domain in (nothing, "operators")
+    include(joinpath(@__DIR__, "..", "nonlinear_calibration.jl"))
+    NonlinearCalibrationTests.exercise(CUDA.CuArray)
     include(joinpath(@__DIR__, "..", "operator_fits.jl"))
     OperatorFitTests.exercise(CUDA.CuArray)
     include(joinpath(@__DIR__, "..", "bounded_calibration.jl"))

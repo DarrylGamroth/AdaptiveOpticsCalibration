@@ -353,3 +353,63 @@ passed 1,353 checks on the NVIDIA GeForce RTX 3080 with CUDA.jl 6.6.0,
 KernelAbstractions 0.10.9, CUDA runtime 13.5.0 and driver 620.70.10.
 The paired development environment loaded the public source trees by path.
 These results do not qualify AMDGPU or an installed registry release.
+
+## WP25–30 numerical checks
+
+Both clean development checkouts in `wp-calibration` used `codex/wp19-24`.
+The starting revisions were public AOC `19b0687fe858df1e879237d08562c3d225a95d25`
+and AOS `4e5d0e94e53e1b3e5c9a21792ac1a5a8f1f07513`. The separate private
+checkout with existing separable reconstruction edits was excluded.
+
+The independent CPU reference used SPECULA
+`d36e8d20eb541b5d32341baba696fb295116b399`, `specula.init(-1, 0)`,
+NumPy Float64, astro-seeing 1.2.1 and symao 1.0.2.
+
+* **WP25.** Use D and the squared rate model in
+  `test/nonlinear_calibration.jl`. At x form a = 2 + Dx and append 0.01 I
+  below 2 diag(a) D. Pass this augmented matrix and diagonal variances
+  (1, 2, 3, 4, 1, 1) to `Lift.computeReconstructor`. Multiply the inverse
+  by the rate residual with two appended zeros. Starting from zero and
+  stopping at a step norm of 10⁻¹⁰, the fifth solve met tolerance and
+  returned (0.6, −0.35). This checks the damped steps. The line search,
+  publication on convergence and rejection of invalid inputs are local
+  contracts. AOS also checks physical derivatives and recovery.
+* **WP26.** Use AOS complex columns with the real and imaginary rows
+  stacked separately. The paired tests compare the two-channel optical
+  response and adjoint against these columns and reconstruct the opposite
+  command with DirectionalEFC. They cover a perfect null and complex
+  Lyot masks. The existing HCIPy fixture checks the optical conventions.
+  We did not identify an equivalent SPECULA reverse train.
+* **WP27.** For positive fields u = (1, i, 1+i) and v = −u/2, whiten
+  the two real columns 2 Re(u−v), 2 Im(u−v) by dividing rows by
+  √(1, 3, 4). Apply `Intmat.pseudo_invert` to the corresponding whitened,
+  probe-energy-corrected differences. The recovered quadratures were
+  (1, 2). Rank loss and invalid masked samples use the batch QR reference.
+* **WP28.** AOS compares both actions with separately sampled bilinear
+  columns at signed scale −2, command order (2, 4, 1, 3), and reversed
+  source rows. A held-out vector checks the measured mirror plus a
+  one-actuator residual. This registration has no direct SPECULA mapping.
+* **WP29.** `Intmat.pseudo_invert` on diag(6, 3, 1) applied to (6, 6, 3)
+  gave (1, 2, 3). Compare widths 1, 2 and 3. The partial KL variances
+  follow from the pupil metric and three supported samples. AOS checks
+  the batched FFT against scalar KL subspaces.
+* **WP30.** `InfinitePhaseScreen.phase_covariance` at r₀ = 0.2 m,
+  L₀ = 25 m and separations (0, 1, 2) m returned
+  (269.73228097448305, 244.70621143646503, 209.4265628559268) rad².
+  AOS checks the conditional factors and both signs of both shifts with
+  identical random draws. The random streams are local to AOS.
+
+The AOS backend validation guide records the paired CPU and CUDA commands,
+measurements and hardware scope. No SPECULA GPU execution is implied.
+
+On `rtc`, Julia 1.13.5 passed the full CPU Pkg.test() suite with 6,054
+checks in the printed summaries and built the Documenter manual including
+the new examples. The dedicated nonlinear calibration fixture passed
+76 checks on each of CPU and RTX 3080 with CUDA.jl 6.6.0 and scalar
+indexing disabled. Earlier CUDA operators and lift selectors passed
+693 and 105 checks respectively. Counts overlap.
+
+A regression test for a width-one KL callback failed against the first
+blocked implementation. It received a reshaped matrix view. The final
+scalar path reuses concrete vectors and passes the same check on both
+backends. AOC accepts true matrix callbacks only on explicit wider blocks.

@@ -690,3 +690,27 @@ Workspaces are independent and replaceable. Keep existing dense references.
   unsuppressed scale for truncation. Report rank and subspace diagnostics.
   A restricted inverse is approximate outside that space. Preserve the
   exact dense preparation for full spectral diagnostics.
+
+## WP25–30 nonlinear calibration and bounded products
+
+Keep dense references and existing defaults. The optical model, physical
+sampling and random process remain in AOS. Calibration never imports AOS.
+
+* **WP25.** At coefficients a in metres, freeze rate f and its derivative J.
+  Solve min ‖√W(Jδ − (y − f))‖² + λ²‖δ‖² by directional products.
+  Refresh the model after the update. Report inner stationarity separately
+  from outer convergence. Do not infer dense rank from Krylov iterations.
+* **WP26.** A real command perturbation v produces Gv in the complex focal
+  field. Stack real and imaginary parts for directional EFC. Its transpose
+  is Re(Gᴴw). The intensity tangent is 2 Re(conj(E) Gv).
+* **WP27.** Consume one signed exposure pair at a time in acquisition
+  order. Keep per-pixel triangular factors, transformed observations and
+  residual information through finalization. Preserve probe sign, variance,
+  mask and rank conventions. Only publish complete estimates.
+* **WP28.** Accept resampled measured influence actions through the existing
+  map interface. AOS owns interpolation and command permutations. Measure
+  any residual approximation on held-out data before selecting it.
+* **WP29.** Bound simultaneous right-hand sides by a chosen block width.
+  Compare with the scalar reference including an incomplete final block.
+  Account for resident storage and scratch separately.
+* **WP30.** Screen predictor preparation and simulation stay in AOS.

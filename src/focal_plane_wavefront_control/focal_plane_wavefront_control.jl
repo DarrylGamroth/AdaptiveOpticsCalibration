@@ -9,10 +9,10 @@ import ..Reconstructors
 using LinearAlgebra: Diagonal, mul!, svd!, adjoint, norm
 
 import ..AdaptiveOpticsCalibration: AbstractCalibrationMethod, AbstractCalibrationPlan,
-    _any_cross_alias, _any_pair_alias, _checked_extent, _require_cpu_arrays,
+    _mightalias_any, _any_cross_alias, _any_pair_alias, _checked_extent, _require_cpu_arrays,
     allocate_result, allocate_workspace, prepare, process!
 
-export PairwiseProbing, ProbeSpecification, PairwiseProbeInputs, PairwiseProbeProduct
+export PairwiseProbing, ProbeStream, ProbeSpecification, PairwiseProbeInputs, PairwiseProbeProduct
 export ElectricFieldConjugation, EFCSpecification, EFCInputs, EFCProduct
 
 include("pairwise_probing.jl")

@@ -296,3 +296,62 @@ fit pupil directly. With a common grid mask and matching layer lattices,
 additional weighted spectrum per guide. The default `:direct` keeps the
 individual source predictions in workspace. Every option uses the same
 direct residual acceptance test.
+
+## Nonlinear physical rates and pair acquisition
+
+DirectionalLiFT accepts a workspace builder. The returned derivative is
+fixed until the next refresh. The callback must fully overwrite both rate
+and derivative, including on a retry from a different operating point.
+The following tiny explicit derivative stands in for optical propagation.
+
+```@example bounded
+function rate_builder()
+    J = zeros(2, 2)
+    function refresh!(rate, x)
+        rate .= 2 .+ x
+        J .= Diagonal(2 .* rate)
+        rate .= abs2.(rate)
+    end
+    return J, refresh!
+end
+method = AOC.PhaseRetrieval.DirectionalLiFT(rtol=1e-10, max_iterations=10,
+    step_atol=1e-10, outer_iterations=10)
+inverse = AOC.prepare(method, (rate_builder, zeros(2), [1, 2], ones(2)))
+estimate = AOC.process(inverse, [6.25, 2.25])
+@assert estimate.coefficients ≈ [0.5, -0.5]
+```
+
+Use the full LiFT method for flux matching, variance updates, count
+conversion or explicit QR. The directional method uses fixed physical
+rate variances. It backtracks by halving steps until the weighted residual
+falls and stops at the prescribed absolute step norm in metres.
+
+The acquisition callback owns the transient measurement buffers. Stream
+fields relative to the realized baseline in sample order. Exclude bad
+measurements with the valid mask. Explicitly declare weighted acquisition
+when providing variance for every pair.
+
+```@example bounded
+FC = AOC.FocalPlaneWavefrontControl
+pair_fit = AOC.prepare(FC.PairwiseProbing(), FC.ProbeSpecification(1, 2))
+stream = FC.ProbeStream(zeros(1)) do consume!
+    for u in (1.0 + 0im, 0.0 + 1im)
+        plus = fill(u, 1, 1)
+        star = 2.0 - 3im
+        consume!(FC.PairwiseProbeInputs(abs2.(star .+ plus), abs2.(star .- plus),
+            plus, -plus))
+    end
+end
+@assert only(AOC.process(pair_fit, stream).field) ≈ 2 - 3im
+```
+
+The QR summary is six real values and an integer count per sample.
+Finalization copies that summary to the host for rank, covariance and
+field diagnostics. Raw probe images need only survive the consume call.
+An acquisition that throws or delivers the wrong count leaves an existing
+product unchanged.
+
+For PartialKL, block_size above one requires a covariance callback taking
+matrix columns. For ProjectedTrial it requires matrix products on both
+the response and its adjoint. Width one retains vector actions. Tail
+blocks can be shorter than the requested width.

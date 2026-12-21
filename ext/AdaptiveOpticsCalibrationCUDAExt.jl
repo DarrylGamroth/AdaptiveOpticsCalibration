@@ -2,7 +2,11 @@ module AdaptiveOpticsCalibrationCUDAExt
 
 import AdaptiveOpticsCalibration
 import CUDA
-using LinearAlgebra: svd
+using LinearAlgebra: svd, Adjoint, mul!
+
+const MB = AdaptiveOpticsCalibration.ModalBases
+MB._kl_influence!(Y, M::CUDA.CuMatrix, X) = mul!(Y, M, X)
+MB._kl_influence!(Y, M::Adjoint{<:Any,<:CUDA.CuMatrix}, X) = mul!(Y, M, X)
 
 AdaptiveOpticsCalibration.Reconstructors._projected_device(a::CUDA.CuArray) = CUDA.device(a)
 

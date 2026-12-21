@@ -207,3 +207,19 @@ separately justified algorithm-specific owner.
 - Exercise both precisions on CPU and real CUDA with scalar indexing off.
   Include setup, retained bytes, peak or scoped memory, scratch, transfers,
   numerical error and synchronized reuse in the paired benchmarks.
+
+## WP25–30 validation
+
+- Keep nonlinear LiFT and directional field fitting opt-in. Freeze each
+  linearization for its inner solve. Compare accepted coefficients, objective,
+  failures and normal residual with independent small problems.
+- Check real adjoints at nonzero fields and intensity derivatives at a null.
+  Verify complex stacking, wavelength order, signs and weights.
+- Compare streamed probe fits with complete data, including deficient rank,
+  interrupted acquisition and changed inputs. Keep persistent QR state
+  separate from replaceable scratch.
+- Verify measured and blocked maps against independent columns and dot
+  products. Check tails, width one, reused storage and rejected overlap.
+- AOS owns the stochastic screen. Exercise paired CPU and CUDA fixtures on
+  rtc with scalar indexing off. Record revisions, dimensions, precision,
+  errors, preparation, synchronized reuse and memory scope.

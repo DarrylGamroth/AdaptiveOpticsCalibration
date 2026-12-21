@@ -50,3 +50,6 @@ OperatorCalibrationTests.fast_decoder()
 
 include("operator_fits.jl")
 OperatorFitTests.exercise(Array)
+
+include("nonlinear_calibration.jl")
+NonlinearCalibrationTests.exercise(Array)

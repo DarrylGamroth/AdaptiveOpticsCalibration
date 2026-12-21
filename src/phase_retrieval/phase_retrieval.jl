@@ -32,6 +32,8 @@ include("linear_steps.jl")
 include("solver.jl")
 include("device_solver.jl")
 include("step.jl")
+include("nonlinear_directional.jl")
+export DirectionalLiFT
 export LiFTStep, DirectionalLiFTStep
 
 export AbstractLiFTForwardModel

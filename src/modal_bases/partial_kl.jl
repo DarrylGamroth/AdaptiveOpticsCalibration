@@ -1,5 +1,5 @@
 """
-    PartialKL(count; rtol, max_iterations, remove_piston=true)
+    PartialKL(count; rtol, max_iterations, remove_piston=true, block_size=1)
 
 Block Rayleigh–Ritz approximation of leading finite-mirror KL modes.
 Prepare with (influence map, Boolean pupil vector). Process with
@@ -8,18 +8,21 @@ matrix or a callable (destination, source) in OPD². Seed columns must
 span the desired directions after projection, with oversampling for
 clusters. A small relative residual certifies stationarity, not ordering
 outside the explored space. Reduced symmetric eigenproblems run on CPU.
-The returned synthesis plan generates pupil fields on demand.
+For block_size > 1 the covariance action accepts matrices with up to
+block_size columns. Dense influences use matrix products. Other influences
+retain their vector contract. The returned synthesis plan generates pupil fields on demand.
 """
 struct PartialKL{T<:AbstractFloat} <: AbstractCalibrationMethod
     count::Int
     rtol::T
     max_iterations::Int
     remove_piston::Bool
+    block_size::Int
     function PartialKL(count::Integer; rtol::T, max_iterations::Integer,
-            remove_piston::Bool=true) where {T<:AbstractFloat}
-        count > 0 && max_iterations > 0 && 0 < rtol < 1 ||
+            remove_piston::Bool=true, block_size::Integer=1) where {T<:AbstractFloat}
+        count > 0 && block_size > 0 && max_iterations > 0 && 0 < rtol < 1 ||
             throw(ArgumentError("invalid partial KL configuration"))
-        return new{T}(count, rtol, max_iterations, remove_piston)
+        return new{T}(count, rtol, max_iterations, remove_piston, block_size)
     end
 end
 
@@ -53,19 +56,45 @@ function _kl_project!(V, piston)
     return V
 end
 
-function _kl_products(plan, C, V, piston)
+function _kl_influence!(Y, M, X)
+    for j in axes(X, 2)
+        mul!(view(Y, :, j), M, view(X, :, j))
+    end
+    return Y
+end
+
+# Strided matrices support BLAS. Device-specific dense types can specialize
+# the same operation without assuming matrix actions on implicit operators.
+_kl_influence!(Y, M::StridedMatrix, X) = mul!(Y, M, X)
+_kl_influence!(Y, M::LinearAlgebra.Adjoint{<:Any,<:StridedMatrix}, X) = mul!(Y, M, X)
+
+function _kl_products(plan, C, V, piston, buffers)
     M = plan.influence
     T = eltype(M)
-    S = similar(plan.pupil)
-    F = similar(S)
     G, K = similar(V), similar(V)
-    for j in axes(V, 2)
-        mul!(S, M, view(V, :, j))
+    if plan.method.block_size == 1
+        # Preserve concrete vector storage for existing callable covariances.
+        S, F = buffers
+        for j in axes(V, 2)
+            mul!(S, M, view(V, :, j))
+            @. S *= plan.pupil / T(plan.supported)
+            mul!(view(G, :, j), adjoint(M), S)
+            _kl_apply!(F, C, S)
+            @. F *= plan.pupil / T(plan.supported)
+            mul!(view(K, :, j), adjoint(M), F)
+        end
+        return _kl_project!(G, piston), _kl_project!(K, piston)
+    end
+    width = size(first(buffers), 2)
+    for start in 1:width:size(V, 2)
+        cols = start:min(start + width - 1, size(V, 2))
+        S, F = map(a -> view(a, :, 1:length(cols)), buffers)
+        _kl_influence!(S, M, view(V, :, cols))
         @. S *= plan.pupil / T(plan.supported)
-        mul!(view(G, :, j), adjoint(M), S)
+        _kl_influence!(view(G, :, cols), adjoint(M), S)
         _kl_apply!(F, C, S)
         @. F *= plan.pupil / T(plan.supported)
-        mul!(view(K, :, j), adjoint(M), F)
+        _kl_influence!(view(K, :, cols), adjoint(M), F)
     end
     return _kl_project!(G, piston), _kl_project!(K, piston)
 end
@@ -94,6 +123,9 @@ function process(p::PartialKLPlan, (C, seed)::Tuple{Any,AbstractMatrix})
     n == size(influence, 2) && k <= width <= n ||
         throw(DimensionMismatch("invalid KL starting block"))
     eltype(seed) === T && all(isfinite, seed) || throw(ArgumentError("invalid KL seed"))
+    tile = method.block_size == 1 ? similar(pupil) :
+        similar(pupil, length(pupil), min(method.block_size, width))
+    buffers = (tile, similar(tile))
     V = copy(seed)
     piston = nothing
     if method.remove_piston
@@ -113,7 +145,7 @@ function process(p::PartialKLPlan, (C, seed)::Tuple{Any,AbstractMatrix})
             keep = sum(abs2, V; dims=1) .> eps(T)
             V .= ifelse.(keep, V, zero(T))
         end
-        G, K = _kl_products(p, C, V, piston)
+        G, K = _kl_products(p, C, V, piston, buffers)
         values, Q = _kl_ritz(V, G, K, k, width)
         X = V * Q
         KX, GX = K * Q, G * Q
