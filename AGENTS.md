@@ -251,3 +251,11 @@ separately justified algorithm-specific owner.
   and residual rank against explicit matrices. Reject aliases before writes.
 - Separate reusable workspace from borrowed factors. Check independent solves,
   allocation scaling and synchronized CPU and CUDA products at WP31 sizes.
+
+## WP40 and WP43 CPU replay
+
+- Share read-only factors only. Allocate private solve results and workspace
+  per lane. Verify alias rejection, signed inputs and reuse after failure.
+- Compare concrete native and portable specializations with scalar equations
+  on odd masked grids and views. Record instruction, library and complete
+  workload evidence separately. Respect the process CPU mask.
