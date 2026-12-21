@@ -137,6 +137,52 @@ function exercise(device, backend, sparse_storage=identity)
             @test_throws ArgumentError C.process(plan, examples)
             @test_throws DimensionMismatch C.process(plan, (device(X), device(X)))
             @test_throws DimensionMismatch mul!(w, model, device(x))
+            weights = T[1, 0, 2, 1, -1, 0]
+            grid = R.SeparableMap(device(A), device(B); weights=device(weights))
+            empty_rank = R.CorrectedMap(grid, nothing, device(zeros(T, 6, 0)), device(zeros(T, 4, 0)))
+            dense = weights .* kron(B, A)
+            @test_throws DimensionMismatch R.SeparableMap(A, B; weights=T[1])
+            @test_throws ArgumentError R.SeparableMap(A, B; weights=fill(T(NaN), 6))
+            if isnothing(backend)
+                @test Matrix(grid) == dense
+            end
+            for (map, reference) in ((grid, dense), (empty_rank, dense),
+                    (model, kron(B, A)), (fitted, truth))
+                action = C.prepare(R.ResidualAction(), map)
+                @test C.supports_inplace(action)
+                for (p, matrix, input) in ((action, reference, u), (action', reference', v))
+                    output = C.allocate_result(p)
+                    workspace = C.allocate_workspace(p)
+                    for (work, data) in ((workspace, input), (C.allocate_workspace(p), -input),
+                            (workspace, 2input))
+                        fill!(output, T(NaN))
+                        C.process!(output, work, p, device(data))
+                        @test Array(output) ≈ matrix * data rtol=tol
+                    end
+                    @test Array(C.process(p, device(input))) ≈ matrix * input rtol=tol
+                end
+                @test dot(Array(C.process(action, device(u))), v) ≈
+                    dot(u, Array(C.process(action', device(v)))) atol=tol
+                method = R.WeightedFit(rtol=T(100eps(T)), max_iterations=40, damping=1)
+                fitplan = C.prepare(method, (map, device(ones(T, 6)), device(ones(T, 4)), y))
+                estimate = C.allocate_result(fitplan)
+                work = C.allocate_workspace(fitplan)
+                ref = (reference' * reference + I) \ (reference' * v)
+                for sign in (-1, 1)
+                    C.process!(estimate, work, fitplan, device(sign * v))
+                    @test Array(estimate.commands) ≈ sign * ref rtol=5000eps(T)
+                end
+            end
+            p = C.prepare(R.ResidualAction(), grid)
+            out = device(fill(T(7), 6))
+            for bad in (out, vec(grid.vertical), grid.weights, view(out, :))
+                @test_throws ArgumentError C.process!(out, (bad,), p, device(u))
+                @test Array(out) == fill(T(7), 6)
+            end
+            @test_throws ArgumentError C.process!(similar(w), (w, out), p', out)
+            @test_throws DimensionMismatch C.process!(out, (device(u),), p, device(u))
+            C.process!(out, p, device(u))
+            @test Array(out) ≈ dense * u rtol=tol
         end
     end
 end

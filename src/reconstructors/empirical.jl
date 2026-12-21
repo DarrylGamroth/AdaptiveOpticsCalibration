@@ -1,32 +1,45 @@
 """
-    SeparableMap(vertical, horizontal)
+    SeparableMap(vertical, horizontal; weights=nothing)
 
 A real linear map `vec(X) ↦ vec(vertical * X * horizontalᵀ)` with Julia
-column-major grid ordering. Borrow both factors read-only. Multiplication
+column-major grid ordering. Optional real output weights multiply each
+flattened row and act before contraction in the adjoint. For repeated
+products prepare ResidualAction() and allocate one workspace per direction.
+Borrow both factors and weights read-only. Multiplication
 and its adjoint use grid-sized intermediates without forming a Kronecker matrix.
 """
-struct SeparableMap{T<:AbstractFloat,A<:AbstractMatrix{T},B<:AbstractMatrix{T}} <:
+struct SeparableMap{T<:AbstractFloat,A<:AbstractMatrix{T},B<:AbstractMatrix{T},W} <:
        AbstractMatrix{T}
     vertical::A
     horizontal::B
-    function SeparableMap(a::AbstractMatrix{T}, b::AbstractMatrix{T}) where {T<:AbstractFloat}
+    weights::W
+    function SeparableMap(a::AbstractMatrix{T}, b::AbstractMatrix{T};
+            weights::Union{Nothing,AbstractVector{T}}=nothing) where {T<:AbstractFloat}
         Base.require_one_based_indexing(a, b)
         (isempty(a) || isempty(b)) && throw(ArgumentError("empty separable factor"))
         _checked_extent("separable map", size(a)..., size(b)...)
         all(isfinite, a) && all(isfinite, b) || throw(ArgumentError("nonfinite factor"))
-        return new{T,typeof(a),typeof(b)}(a, b)
+        if !isnothing(weights)
+            Base.require_one_based_indexing(weights)
+            length(weights) == size(a, 1) * size(b, 1) ||
+                throw(DimensionMismatch("grid row weights"))
+            all(isfinite, weights) || throw(ArgumentError("nonfinite grid weights"))
+        end
+        return new{T,typeof(a),typeof(b),typeof(weights)}(a, b, weights)
     end
 end
 
 Base.size(A::SeparableMap) = size(A.vertical) .* size(A.horizontal)
-Base.dataids(A::SeparableMap) = (Base.dataids(A.vertical)..., Base.dataids(A.horizontal)...)
+Base.dataids(A::SeparableMap) = (Base.dataids(A.vertical)..., Base.dataids(A.horizontal)...,
+    _sparse_ids(A.weights)...)
 Base.similar(A::SeparableMap, ::Type{T}, dims::Dims) where {T} =
     similar(A.vertical, T, dims)
 
 function Base.getindex(A::SeparableMap, i::Int, j::Int)
     @boundscheck checkbounds(A, i, j)
     m, n = size(A.vertical)
-    return A.vertical[mod1(i, m), mod1(j, n)] * A.horizontal[cld(i, m), cld(j, n)]
+    value = A.vertical[mod1(i, m), mod1(j, n)] * A.horizontal[cld(i, m), cld(j, n)]
+    return isnothing(A.weights) ? value : value * A.weights[i]
 end
 
 function _check_action(y, A, x)
@@ -36,23 +49,57 @@ function _check_action(y, A, x)
         throw(ArgumentError("map output must own independent storage"))
 end
 
-function _apply_grid!(y, V, H, x)
+const GridAdjoint = Adjoint{<:Any,<:SeparableMap}
+const GridMap = Union{SeparableMap,GridAdjoint}
+
+_grid_factors(A::SeparableMap) = (A.vertical, A.horizontal)
+_grid_factors(A::GridAdjoint) = (parent(A).vertical', parent(A).horizontal')
+_product_dims(A) = ()
+function _product_dims(A::SeparableMap)
+    V, H = _grid_factors(A)
+    return (size(V, 1) * size(H, 2),)
+end
+function _product_dims(A::GridAdjoint)
+    V, H = _grid_factors(A)
+    grid = size(V, 1) * size(H, 2)
+    return isnothing(parent(A).weights) ? (grid,) : (grid, size(A, 2))
+end
+
+_product_workspace(A, prototype) = map(n -> similar(prototype, n), _product_dims(A))
+function _check_product(w, A)
+    map(length, w) == _product_dims(A) || throw(DimensionMismatch("product scratch"))
+    Base.require_one_based_indexing(w...)
+    all(v -> v isa AbstractVector{eltype(A)}, w) ||
+        throw(ArgumentError("product scratch precision"))
+end
+
+_product!(y, w, A, x) = mul!(y, A, x)
+function _contract!(y, tmp, A, x)
+    V, H = _grid_factors(A)
     X = reshape(x, size(V, 2), size(H, 2))
     Y = reshape(y, size(V, 1), size(H, 1))
-    mul!(Y, V * X, adjoint(H))
+    intermediate = reshape(tmp, size(V, 1), size(H, 2))
+    mul!(intermediate, V, X)
+    mul!(Y, intermediate, adjoint(H))
     return y
 end
 
-function mul!(y::AbstractVector{T}, A::SeparableMap{T}, x::AbstractVector{T}) where {T}
-    _check_action(y, A, x)
-    return _apply_grid!(y, A.vertical, A.horizontal, x)
+function _product!(y, w, A::SeparableMap, x)
+    _contract!(y, first(w), A, x)
+    isnothing(A.weights) || (y .*= A.weights)
+    return y
 end
 
-function mul!(y::AbstractVector{T}, At::Adjoint{T,<:SeparableMap{T}},
-              x::AbstractVector{T}) where {T}
-    _check_action(y, At, x)
-    A = parent(At)
-    return _apply_grid!(y, adjoint(A.vertical), adjoint(A.horizontal), x)
+function _product!(y, w, A::GridAdjoint, x)
+    weights = parent(A).weights
+    input = isnothing(weights) ? x : (w[2] .= weights .* x)
+    return _contract!(y, first(w), A, input)
+end
+
+function mul!(y::AbstractVector{T}, A::Union{SeparableMap{T},Adjoint{T,<:SeparableMap{T}}},
+        x::AbstractVector{T}) where {T}
+    _check_action(y, A, x)
+    return _product!(y, _product_workspace(A, y), A, x)
 end
 
 """
@@ -171,11 +218,31 @@ end
 """
     ResidualAction()
 
-Prepare with a fitted EmpiricalCorrection product. Borrow its coefficients
-read-only and apply the hybrid forward or adjoint map with rank-sized
-scratch. Take the adjoint of the prepared plan to reverse the action.
+Prepare with a SeparableMap or a fitted EmpiricalCorrection product. Borrow its coefficients
+read-only and apply the hybrid forward or adjoint map with reusable grid and
+rank scratch as needed. Take the adjoint of the prepared plan to reverse the action.
 """
 struct ResidualAction <: AbstractCalibrationMethod end
+
+struct GridPlan{A} <: AbstractCalibrationPlan
+    map::A
+end
+
+prepare(::ResidualAction, A::GridMap) = GridPlan(A)
+Base.adjoint(p::GridPlan) = GridPlan(p.map')
+allocate_result(p::GridPlan) = similar(first(_grid_factors(p.map)), size(p.map, 1))
+allocate_workspace(p::GridPlan) = _product_workspace(p.map, first(_grid_factors(p.map)))
+
+function process!(out::AbstractVector, w::Tuple, p::GridPlan, x::AbstractVector)
+    A = p.map
+    _check_action(out, A, x)
+    eltype(out) === eltype(x) === eltype(A) || throw(ArgumentError("grid precision"))
+    _check_product(w, A)
+    buffers = (out, x, w...)
+    (_any_pair_alias(buffers) || _any_cross_alias(buffers, (A,))) &&
+        throw(ArgumentError("grid storage overlaps"))
+    return _product!(out, w, A, x)
+end
 
 struct ResidualPlan{A,L,U} <: AbstractCalibrationPlan
     base::A
@@ -188,7 +255,8 @@ prepare(::ResidualAction, R::CorrectedMap) =
 Base.adjoint(p::ResidualPlan) = ResidualPlan((adjoint(p.base[1]),
     isnothing(p.base[2]) ? nothing : adjoint(p.base[2])), p.right, p.left)
 allocate_result(p::ResidualPlan) = similar(p.left, size(p.left, 1))
-allocate_workspace(p::ResidualPlan) = (rank=similar(p.left, size(p.left, 2)), staged=allocate_result(p))
+allocate_workspace(p::ResidualPlan) = (rank=similar(p.left, size(p.left, 2)), staged=allocate_result(p),
+    product=_product_workspace(first(p.base), p.left))
 
 function process!(out::AbstractVector, w::NamedTuple, p::ResidualPlan, x::AbstractVector)
     A, S = p.base
@@ -198,13 +266,40 @@ function process!(out::AbstractVector, w::NamedTuple, p::ResidualPlan, x::Abstra
         length(a) == k && eltype(a) === eltype(p.left) ||
             throw(DimensionMismatch("hybrid vector storage"))
     end
+    _check_product(w.product, A)
+    buffers = (buffers..., w.product...)
     retained = isnothing(S) ? (A, p.left, p.right) : (A, S, p.left, p.right)
     (_any_pair_alias(buffers) || _any_cross_alias(buffers, retained)) &&
         throw(ArgumentError("hybrid storage overlaps"))
-    _apply_model!(w.staged, A, S, x)
-    mul!(w.rank, adjoint(p.right), x)
-    T = eltype(out)
-    mul!(w.staged, p.left, w.rank, one(T), one(T))
+    _product!(w.staged, w.product, A, x)
+    isnothing(S) || mul!(w.staged, S, x, one(eltype(out)), one(eltype(out)))
+    if !isempty(w.rank)
+        mul!(w.rank, adjoint(p.right), x)
+        T = eltype(out)
+        mul!(w.staged, p.left, w.rank, one(T), one(T))
+    end
     all(isfinite, w.staged) || throw(ArgumentError("nonfinite hybrid output"))
     return copyto!(out, w.staged)
+end
+
+_corrected_parts(A::CorrectedMap) = (A.model, A.sparse, A.left, A.directions)
+const CorrectedAdjoint = Adjoint{<:Any,<:CorrectedMap}
+function _corrected_parts(A::CorrectedAdjoint)
+    R = parent(A)
+    return (R.model', isnothing(R.sparse) ? nothing : R.sparse', R.directions, R.left)
+end
+
+function _product_dims(A::Union{CorrectedMap,CorrectedAdjoint})
+    model, _, left, _ = _corrected_parts(A)
+    return (size(left, 2), _product_dims(model)...)
+end
+
+function _product!(y, w, A::Union{CorrectedMap,CorrectedAdjoint}, x)
+    model, S, left, right = _corrected_parts(A)
+    _product!(y, Base.tail(w), model, x)
+    unit = one(eltype(y))
+    isnothing(S) || mul!(y, S, x, unit, unit)
+    isempty(first(w)) && return y
+    mul!(first(w), right', x)
+    return mul!(y, left, first(w), unit, unit)
 end

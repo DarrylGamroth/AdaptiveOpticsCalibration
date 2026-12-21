@@ -244,3 +244,10 @@ separately justified algorithm-specific owner.
   adaptive updates and report the actual load in normalized coordinates.
 - Include scaled and orthogonal least-squares inputs and finite extreme
   central differences. Use independent wider arithmetic for the reference.
+
+## WP32–33 structured products
+
+- Check rectangular forward and adjoint grids, row weights, local corrections
+  and residual rank against explicit matrices. Reject aliases before writes.
+- Separate reusable workspace from borrowed factors. Check independent solves,
+  allocation scaling and synchronized CPU and CUDA products at WP31 sizes.

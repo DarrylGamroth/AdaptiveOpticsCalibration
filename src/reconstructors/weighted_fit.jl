@@ -49,7 +49,9 @@ function allocate_workspace(p::WeightedFitPlan)
     m, n = size(p.response)
     v = p.storage
     return (; solve=_fit_scratch(v, m, n), rhs=similar(v, m),
-        measurements=similar(v, m), commands=similar(v, n))
+        measurements=similar(v, m), commands=similar(v, n),
+        forward=_product_workspace(p.response, v),
+        reverse=_product_workspace(p.response', v))
 end
 
 struct WeightedProduct{P,W}
@@ -64,25 +66,30 @@ Base.adjoint(M::WeightedProduct) = WeightedAdjoint(M)
 function mul!(out::AbstractVector, M::WeightedProduct, x::AbstractVector)
     p, w = M.plan, M.work
     mul!(w.commands, p.transform, x)
-    mul!(w.measurements, p.response, w.commands)
+    _product!(w.measurements, w.forward, p.response, w.commands)
     return mul!(out, p.whitening, w.measurements)
 end
 
 function mul!(out::AbstractVector, A::WeightedAdjoint, y::AbstractVector)
     p, w = A.map.plan, A.map.work
     mul!(w.measurements, adjoint(p.whitening), y)
-    mul!(w.commands, adjoint(p.response), w.measurements)
+    _product!(w.commands, w.reverse, adjoint(p.response), w.measurements)
     return mul!(out, adjoint(p.transform), w.commands)
 end
 
 function process!(out::FitEstimate, w::NamedTuple, p::WeightedFitPlan, b::AbstractVector)
     m, n = size(p.response)
     retained = (p.response, p.whitening, p.transform)
+    _check_product(w.forward, p.response)
+    _check_product(w.reverse, p.response')
     extra = (w.commands, w.measurements, b)
     Base.require_one_based_indexing(extra...)
     for (a, k) in zip(extra, (n, m, m))
         a isa typeof(p.storage) && length(a) == k || throw(DimensionMismatch("weighted fit storage"))
     end
+    extra = (extra..., w.forward..., w.reverse...)
+    all(v -> v isa typeof(p.storage), (w.forward..., w.reverse...)) ||
+        throw(ArgumentError("weighted product storage"))
     (_any_pair_alias(extra) || _any_cross_alias(extra, retained)) &&
         throw(ArgumentError("weighted fit overlap"))
     _fit_check(out.commands, w.solve, w.rhs, m, n, p.storage, (retained..., extra...))
@@ -131,7 +138,8 @@ function process!(out::FitEstimate, w::NamedTuple, p::OpticalFitPlan, data::Abst
     typeof(data) === typeof(p.reference) && axes(data) == axes(p.reference) ||
         throw(DimensionMismatch("optical sample storage"))
     scratch = (out.commands, w.rhs, w.solve.rhs, w.solve.commands,
-        w.solve.measurements, values(w.solve.solve)...)
+        w.solve.measurements, w.solve.forward..., w.solve.reverse...,
+        values(w.solve.solve)...)
     (_any_pair_alias(scratch) ||
         _any_cross_alias(scratch, (data, p.reference, p.transform, p.whitening))) &&
         throw(ArgumentError("optical fit overlap"))

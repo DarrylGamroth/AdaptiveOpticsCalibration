@@ -143,7 +143,7 @@ function structured(device, sync, side, rank)
         trial(:grid, base, bytes, sizeof(u), eg),
         trial(:folded, () -> mul!(y, F, u), sizeof(F), 0, ec),
         trial(:hybrid, hybrid, bytes + sizeof(p.left) + sizeof(p.right),
-            sizeof(u) + sum(sizeof, w), eh)), sync)
+            sizeof(w.staged) + sizeof(w.rank) + sum(sizeof, w.product; init=0), eh)), sync)
 end
 
 function benchmark(target)
