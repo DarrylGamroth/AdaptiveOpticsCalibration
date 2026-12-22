@@ -1,6 +1,7 @@
 module SpatialPanelTests
 
 using LinearAlgebra, Test
+import KernelAbstractions
 import AdaptiveOpticsCalibration as C
 const P = C.ProbeBases
 const R = C.Reconstructors
@@ -21,6 +22,11 @@ const R = C.Reconstructors
             minimum_sampled_peak=1e-6)
         blocks = C.prepare(P.ProbeBlocks(probe), spec)
         X = copy(C.prepare(probe, spec).modal_plan.positive_commands')
+        kernel = C.prepare(P.ProbeBlocks(probe), C.KernelExecution(spec, KernelAbstractions.CPU()))
+        panel = C.prepare(method, (base, S, kernel); block_rows=8)
+        @test panel.commands === kernel
+        @test size(panel.directions) == (53, rank)
+        @test X * panel.weights' ≈ panel.directions rtol=(T === Float32 ? 1e-3 : 1e-10)
         Y = truth * X
         batch = C.process(C.prepare(R.EmpiricalCorrection(rtol=T(1e-3)), (base, S)), (X,Y))
         @test size(batch.left, 2) == rank

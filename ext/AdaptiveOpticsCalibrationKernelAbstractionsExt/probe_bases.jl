@@ -223,3 +223,30 @@ function ProbeBases._write_block!(backend::KernelAbstractions.Backend, out, plan
     kernel(out, plan.kind, start, plan.data; ndrange=size(out))
     KernelAbstractions.synchronize(backend)
 end
+
+@kernel function spatial_panel_kernel!(out, kind, start, data)
+    i, j = @index(Global, NTuple)
+    @inbounds out[i, j] = ProbeBases._positive(kind, j, start + i - 1, data...)
+end
+
+function AOC.Reconstructors._panel_buffers(backend::KernelAbstractions.Backend,
+        probes, rows, m)
+    require_backend(backend, probes.data...)
+    device = similar(first(probes.data), rows, m)
+    return (device, Matrix{eltype(device)}(undef, rows, m))
+end
+
+function AOC.Reconstructors._spatial_rows!(panel, probes, start, buffers::Tuple)
+    device, host = buffers
+    kernel = spatial_panel_kernel!(probes.backend, probes.workgroup_size)
+    kernel(device, probes.kind, start, probes.data; ndrange=size(panel))
+    KernelAbstractions.synchronize(probes.backend)
+    # Only the last panel may be short. Ignore the unused rows after staging.
+    copyto!(host, device)
+    copyto!(panel, view(host, axes(panel, 1), :))
+    all(isfinite, panel) || throw(ArgumentError("nonfinite spatial commands"))
+    return panel
+end
+
+AOC.Reconstructors._panel_factor(backend::KernelAbstractions.Backend, matrix) =
+    copy_to_backend(backend, matrix)

@@ -25,6 +25,7 @@ if selected_domain in (nothing, "gain")
 end
 
 if selected_domain in (nothing, "operators")
+    include(joinpath(@__DIR__, "..", "gpu", "spatial_panels.jl"))
     include(joinpath(@__DIR__, "..", "review_regressions.jl"))
     CalibrationReviewTests.exercise(CUDA.CuArray)
     include(joinpath(@__DIR__, "..", "nonlinear_calibration.jl"))

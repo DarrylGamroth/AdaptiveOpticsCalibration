@@ -1030,3 +1030,11 @@ and acquisition medians changed from 59.7 and 39.5 ms to 57.7 and 56.1 ms.
 Float32 plan size fell from 5.00 to 0.84 MB, with total median stage times
 rising from 67.5 to 98.3 ms. The memory saving costs extra command generation.
 No transfers or device allocations are involved in these CPU measurements.
+
+For a kernel probe plan the device owns the command samples. Generate one
+actuator panel there using the signed reader's positive sample equation.
+Stage it on the host for the same Float64 QR, truncation and recovery as
+CPU panels. Upload the retained directions and weights once. Acquisition
+uses the original device plan. This trades two passes over the samples
+across the host boundary for avoiding the full device command matrix and
+device SVD workspace. The batch fallback still applies.
