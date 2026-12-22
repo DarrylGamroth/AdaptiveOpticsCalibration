@@ -275,3 +275,6 @@ separately justified algorithm-specific owner.
   sign order, interruption recovery, held-out response and other probe bases.
 - Measure setup, acquisition, peak RSS and retained factors separately.
   Keep the batch path for unsupported backends and ambiguous truncation.
+- For device panels sample on the probe backend. Compare regenerated commands
+  and fitted actions against batch with scalar indexing disabled. Separate
+  CUDA pool high-water usage from cumulative allocations and host workspace.
