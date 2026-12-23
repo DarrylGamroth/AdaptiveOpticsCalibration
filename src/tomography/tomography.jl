@@ -10,6 +10,7 @@ module Tomography
 
 import LinearAlgebra: mul!
 using LinearAlgebra: Hermitian, cholesky, dot, issuccess, lu, norm
+using LinearAlgebra: Diagonal, I, diag
 using SparseArrays: SparseMatrixCSC, nonzeros, nzrange, rowvals, sparse
 using SpecialFunctions: besselk, gamma
 
@@ -24,9 +25,11 @@ import ..AdaptiveOpticsCalibration:
     allocate_workspace,
     reconstructor,
     prepare,
+    process,
     process!
 
 include("covariance_reconstructor.jl")
+include("differential_modes.jl")
 include("von_karman_covariance.jl")
 include("covariance_action.jl")
 import FFTW
@@ -37,6 +40,7 @@ export VonKarmanAction, VonKarmanTomography, VonKarmanTomographySpecification
 export TomographyEstimate
 
 export CovarianceReconstructor
+export DifferentialModeFit
 export CovarianceReconstructorSpecification, CovarianceReconstructorInputs
 export CovarianceReconstructorPlan, CovarianceReconstructorProduct
 export CovarianceReconstructorDiagnostics, reconstructor
