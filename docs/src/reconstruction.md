@@ -15,6 +15,7 @@ Private = false
 
 ```@autodocs
 Modules = [Reconstructors]
+Filter = t -> t !== Reconstructors.NeighbourFit
 Private = false
 ```
 

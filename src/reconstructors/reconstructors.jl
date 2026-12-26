@@ -32,6 +32,7 @@ import ..AdaptiveOpticsCalibration:
 
 include("common.jl")
 include("shared_stencil.jl")
+include("neighbour_fit.jl")
 include("weighted.jl")
 include("svd_inverse.jl")
 include("modal.jl")
@@ -51,6 +52,7 @@ export StreamedCorrection, WeightedFit, RepresentationChoice
 export IterativeFit, ResidualAction
 
 export EmpiricalCorrection, SeparableMap, SharedStencilFit
+export NeighbourFit
 
 export ModalReconstructor, ModalReconstructorInputs, ModalReconstructorProduct
 export MeasurementNulling
