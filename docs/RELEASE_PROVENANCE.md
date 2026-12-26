@@ -6,6 +6,26 @@ package under the [MIT license](../LICENSE) and is the source for the active
 Julia registry entries. The separate private development repository retains
 the earlier integration history and historical release trees.
 
+## v0.18.10
+
+This release includes the changes through `8ab9395`. It adds offline
+[separable reconstructor fitting](SEPARABLE.md) and
+[shared residual stencils](src/reconstruction.md#shared-residual-stencils).
+Check the approximation against the original inverse at the intended noise
+and delay before choosing it for a system.
+
+[Spatial sinusoidal calibration](src/bounded.md) can use actuator panels
+on the CPU or with kernel probes. Set `block_rows` to opt in. Device
+panels use host QR and transfer the sampled panels for both passes.
+Batch SVD remains the default and the fallback for unsupported shapes or
+uncertain spectral cutoffs.
+
+## v0.18.9
+
+This release at `3a48b62` reuses workspace for structured grid and hybrid
+products in weighted fits. Concurrent solves require private workspace
+and results.
+
 ## v0.18.8
 
 This release includes the [WP31 representation benchmarks](../DESIGN.md#wp31-representation-assessment)
