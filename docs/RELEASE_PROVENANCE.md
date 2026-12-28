@@ -6,6 +6,19 @@ package under the [MIT license](../LICENSE) and is the source for the active
 Julia registry entries. The separate private development repository retains
 the earlier integration history and historical release trees.
 
+## v0.18.11
+
+This release includes the changes through `64c8c14`. It adds CPU fits for
+[local mirror limits and differential modes](src/differential_modes.md).
+The [empirical mirror calibration example](src/api.md#influencefunctions)
+shows how to estimate a shared influence template and sparse, signed
+actuator coupling from registered poke maps.
+
+[`SharedStencilMetric`](src/stencil_metric.md) fits shared residual filters
+before selecting sparse corrections in a weighted separable reconstruction.
+Apply the returned filters alongside the compact factors to reproduce the
+reported errors.
+
 ## v0.18.10
 
 This release includes the changes through `8ab9395`. It adds offline
