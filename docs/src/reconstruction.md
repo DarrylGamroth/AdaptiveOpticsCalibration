@@ -15,7 +15,7 @@ Private = false
 
 ```@autodocs
 Modules = [Reconstructors]
-Filter = t -> t !== Reconstructors.NeighbourFit
+Filter = t -> t !== Reconstructors.NeighbourFit && t !== Reconstructors.SharedStencilMetric
 Private = false
 ```
 
@@ -209,3 +209,6 @@ Keep the footprint map with the resulting coefficients. Fit any protected
 directions to the remaining error after both corrections. A smaller
 coefficient error need not improve closed-loop performance. Compare the
 result with the original inverse at the intended delay and measurement noise.
+
+For a joint fit with weighted residuals, see
+[Shared filters in a separable fit](stencil_metric.md).

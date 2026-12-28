@@ -117,6 +117,17 @@ The numerical tests compare the published products with direct equations,
 a residual SVD, protected responses and an analytic unequal-noise support
 example. The CPU method has no corresponding masked optimizer in SPECULA.
 
+### Shared filters before sparse selection
+
+For registered local patterns use [`SharedStencilMetric`](src/stencil_metric.md).
+Between steps 1 and 2, average observed residual coefficients by group,
+channel and tap, round to the output precision and subtract the stored
+filter from E. Each observed coefficient contributes equally. Keep the
+filters alongside the compact factors for evaluation. The [tests](../test/stencil_metric.jl)
+assemble the sum on a masked grid and check sparse selection after that
+subtraction. Use [`SharedStencilFit`](src/reconstruction.md#shared-residual-stencils)
+for a standalone fit to an existing residual.
+
 ## Four-channel validation
 
 ### Origin and comparison of fits
