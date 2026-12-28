@@ -1,5 +1,6 @@
 include("accessors.jl")
 include("interface.jl")
+include("influence_functions.jl")
 include("structured_interaction_matrices.jl")
 include("differential_measurement.jl")
 include("probe_bases.jl")
