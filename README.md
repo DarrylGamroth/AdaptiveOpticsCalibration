@@ -32,6 +32,10 @@ calibration workers, commissioning workflows, and bounded RTC adapters.
 The [soft-real-time calibration guide](docs/SOFT_REALTIME_CALIBRATION.md)
 lists the CPU methods, instrument worker entry points, and replay evidence.
 
+The [empirical mirror calibration example](docs/src/api.md#influencefunctions)
+shows how to estimate a shared response and fit signed local coupling from
+registered actuator pokes on the CPU.
+
 ## Documentation
 
 Build the manual and execute its examples from the repository root.

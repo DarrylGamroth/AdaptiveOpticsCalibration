@@ -12,6 +12,7 @@ module AdaptiveOpticsCalibration
 
 include("interface.jl")
 include("utilities.jl")
+include("influence_functions/influence_functions.jl")
 include("interaction_matrices/interaction_matrices.jl")
 include("probe_bases/probe_bases.jl")
 include("modal_bases/modal_bases.jl")
@@ -35,6 +36,7 @@ export AbstractCalibrationMethod, AbstractCalibrationPlan, KernelExecution
 export prepare, process, process!
 public allocate_result, allocate_workspace, supports_inplace
 public interaction_matrix, reconstructor, condition_number, effective_rank
+export InfluenceFunctions
 export InteractionMatrices, ProbeBases, ModalBases, Diagnostics
 export Reconstructors, Misregistration, PhaseRetrieval
 export Tomography
