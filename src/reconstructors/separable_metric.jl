@@ -201,6 +201,10 @@ function process!(
     inputs::Union{Tuple{AbstractMatrix,AbstractMatrix,AbstractVector},
         Tuple{AbstractMatrix,AbstractMatrix,AbstractVector,AbstractArray,AbstractArray}},
 ) where {T}
+    return _metric_fit!(result, plan, inputs, nothing)
+end
+
+function _metric_fit!(result::MetricProduct{T}, plan::MetricPlan{T}, inputs, stencil) where {T}
     _require_cpu_arrays(inputs...)
     all(a -> eltype(a) <: Real && all(isfinite, a), inputs) ||
         throw(ArgumentError("expected finite real arrays"))
@@ -230,6 +234,7 @@ function process!(
         throw(ArgumentError("invalid inverse, protected basis or flat"))
     normalize!(f)
     e = metric_base!(result, plan, r, inputs[4:end])
+    isnothing(stencil) || _subtract_stencil!(e, stencil...)
     metric_corrections!(result, plan, copy(e), Matrix(qr!(basis).Q), f)
     for j in axes(result.indices, 2), i in axes(result.indices, 1)
         e[i, result.indices[i, j]] -= result.weights[i, j]

@@ -80,5 +80,6 @@ end
 end
 
 include("separable_metric.jl")
+include("stencil_metric.jl")
 
 end

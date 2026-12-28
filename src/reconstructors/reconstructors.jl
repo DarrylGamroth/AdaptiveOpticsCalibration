@@ -44,8 +44,9 @@ include("streamed.jl")
 include("weighted_fit.jl")
 include("representation.jl")
 include("separable.jl")
+include("stencil_metric.jl")
 
-export SeparableReconstructor, SeparableGrid, SeparableMetric
+export SeparableReconstructor, SeparableGrid, SeparableMetric, SharedStencilMetric
 
 export StreamedCorrection, WeightedFit, RepresentationChoice
 
